@@ -45,6 +45,12 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     return NextResponse.next({ request });
   }
 
+  // ログインの Cookie が無い人（ほとんどの訪問者と検索・AI のクローラー）は、確かめるセッションが無いので Supabase を呼ばない。
+  // 全リクエストで呼ぶと関数の CPU を使い切り、Hobby の上限で本番が止まった（2026-11-09）。
+  if (!hasSupabaseAuthCookie(request)) {
+    return NextResponse.next({ request });
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(env.config.url, env.config.publishableKey, {
@@ -69,6 +75,12 @@ async function handle(request: NextRequest): Promise<NextResponse> {
   return response;
 }
 
+/** @supabase/ssr の既定の Cookie 名は `sb-<project>-auth-token`（長いと `.0` `.1` に分かれる。PKCE の `-code-verifier` も含む）。 */
+export function hasSupabaseAuthCookie(request: NextRequest): boolean {
+  return request.cookies.getAll().some(({ name }) => name.startsWith("sb-") && name.includes("-auth-token"));
+}
+
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  // 選手画像の中継・OG 画像は Cookie も noindex も要らない（/api/ は robots.txt で除外済み）ので、ミドルウェアを通さない。
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/world/player-image/|api/player-image/|og-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|woff2?)$).*)"],
 };

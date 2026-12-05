@@ -36,7 +36,7 @@ export async function GET(request: Request) {
       updatedAt: meta.syncFinishedAt,
     });
     if (process.env.NODE_ENV === "production") {
-      res.headers.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+      res.headers.set("Cache-Control", "public, max-age=60, s-maxage=60, stale-while-revalidate=300");
     }
     return res;
   } catch (err) {
