@@ -18,7 +18,10 @@ import { PlayerDetailWorldDataUnavailable } from "@/components/world/PlayerDetai
 export const runtime = "nodejs";
 export const revalidate = 3600;
 
-const DETAIL_TAB_IDS = ["overview", "stats", "skills", "progression", "data"] as const;
+/** 事前には作らず、最初に開かれた時に作って 1 時間使い回す（ISR）。これが無いと毎回のサーバー処理になる（2026-12-09: Vercel の CPU 上限対策）。 */
+export async function generateStaticParams() {
+  return [];
+}
 
 /** 選手ごとの題名・説明（2026-10-08）。選手名はデータの表記のまま（翻訳しない）。読めなければ既定の題名。 */
 export async function generateMetadata({ params }: { params: Promise<{ worldCardId: string }> }) {
@@ -44,17 +47,11 @@ export async function generateMetadata({ params }: { params: Promise<{ worldCard
 
 export default async function WorldPlayerDetailPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ worldCardId: string }>;
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  // ?tab= はここで読まない（読むとページが毎回のサーバー処理になり ISR が効かない）。WorldPlayerDetailView がブラウザで読む。
   const { worldCardId } = await params;
-  const sp = (await searchParams) ?? {};
-  const tabParam = typeof sp.tab === "string" ? sp.tab : null;
-  const initialTab = DETAIL_TAB_IDS.includes(tabParam as (typeof DETAIL_TAB_IDS)[number])
-    ? (tabParam as string)
-    : undefined;
   const parsed = worldCardIdSchema.safeParse(decodeURIComponent(worldCardId));
   if (!parsed.success) notFound();
 
@@ -103,7 +100,6 @@ export default async function WorldPlayerDetailPage({
       heroImageSources={progressionImageSources}
       playerAnalysis={playerAnalysis}
       hasEfhubAnalysis={analysisDetail != null}
-      initialTab={initialTab}
     />
     </>
   );

@@ -10,6 +10,11 @@ import { ManagerDetailView, ManagerUnavailableView } from "@/components/managers
 export const runtime = "nodejs";
 export const revalidate = 3600;
 
+/** 事前には作らず、最初に開かれた時に作って 1 時間使い回す（ISR）。これが無いと毎回のサーバー処理になる（2026-12-09: Vercel の CPU 上限対策）。 */
+export async function generateStaticParams() {
+  return [];
+}
+
 /** 監督ごとの題名・説明（2026-10-08）。監督名はデータの表記のまま（翻訳しない）。 */
 export async function generateMetadata({ params }: { params: Promise<{ managerId: string }> }) {
   const { managerId } = await params;

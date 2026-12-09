@@ -12,7 +12,7 @@ import { SamePlayerOtherCards } from "@/components/world/SamePlayerOtherCards";
 import { SimilarCards } from "@/components/world/SimilarCards";
 import { MyTeamFitPanel } from "@/components/world/MyTeamFitPanel";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { playersFilterHref } from "@/lib/world/filter-patterns";
 import { usePreferredFootText } from "@/components/world/use-preferred-foot";
 import dynamic from "next/dynamic";
@@ -79,6 +79,13 @@ export function WorldPlayerDetailView({
 }) {
   const t = useT();
   const { locale, displayLocale } = useLocale();
+  // ?tab= は画面を開いた後にブラウザで読む。サーバーで読むとページ全体が毎回のサーバー処理になり、
+  // 1 時間ごとの作り置き（ISR）が効かなくなる（2026-12-09: Vercel の CPU 上限対策）。
+  const [urlTab, setUrlTab] = useState<string | undefined>(initialTab);
+  useEffect(() => {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab) setUrlTab(tab);
+  }, []);
   const tp = (k: keyof Dictionary["playerDetailPage"]) => t("playerDetailPage", k);
   const footText = usePreferredFootText();
   const analysisScope = hasEfhubAnalysis ? tp("analysisScopeWorldEfhub") : tp("analysisScopeWorld");
@@ -270,7 +277,8 @@ export function WorldPlayerDetailView({
         <Tabs
           ariaLabel={tp("tabsAriaLabel")}
           sticky
-          initial={initialTab}
+          key={urlTab ?? "default"}
+          initial={urlTab}
           items={[
             { id: "overview", label: tp("tabOverview"), content: overviewTab },
             { id: "stats", label: tp("tabStats"), content: statsTab },
