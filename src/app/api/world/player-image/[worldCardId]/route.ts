@@ -6,8 +6,9 @@ import { WorldDataUnavailableError, WorldQueryError } from "@/lib/world/db";
 import {
   fetchWorldImage,
   isValidWorldCardId,
-  isAllowedWorldImageUrl,
+  isAllowedProxyImageUrl,
 } from "@/lib/world/player-image";
+import { getProvisionalRow } from "@/lib/reference-data/provisional/provisional-cards";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -79,6 +80,12 @@ export async function GET(
     return placeholderResponse("lookup failed");
   }
   if (!urls) {
+    // World にまだ無い暫定のカードは、PES Master の選手画像を使う。
+    const provisional = getProvisionalRow(decoded);
+    const url = typeof provisional?.image_url === "string" ? provisional.image_url : null;
+    if (url) urls = { imageUrl: url, mobileImageUrl: null };
+  }
+  if (!urls) {
     return placeholderResponse("card not found");
   }
 
@@ -91,7 +98,7 @@ export async function GET(
     if (urls.mobileImageUrl) candidates.push(urls.mobileImageUrl);
   }
 
-  const allowed = candidates.filter((u) => isAllowedWorldImageUrl(u));
+  const allowed = candidates.filter((u) => isAllowedProxyImageUrl(u));
   if (allowed.length === 0) {
     return placeholderResponse("no allowed image url");
   }

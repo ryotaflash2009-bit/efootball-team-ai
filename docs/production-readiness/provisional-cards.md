@@ -22,7 +22,8 @@
 - 年齢は 10 枚で PES Master が 1 つ上（誕生日の反映）。基本の OVR は 8 枚で ±1。暫定なので PES Master の値を使う。
 - リーグ・地域は PES Master の表記が World と違うため、同じチーム・国籍の World のカードから引く。
 - 最大レベルは PES Master では利用者の投稿で、新しいカードは 0（不明）→ null（育成の計算は出さない）。投稿されたら取り込み、`max_level_source = pesmaster_user_submitted` と記録する。
-- 最大 OVR・日本語名・画像・ブースター・体格（appearance）は持たない（null）。
+- 最大 OVR・日本語名・ブースター・体格（appearance）は持たない（null）。
+- 画像は PES Master の選手画像（`/efootball-2022/graphics/players/Variation2022/<ID>_.png`）を、World の画像と同じ自前のプロキシで出す（2026-12-10）。JSON には入れず、読むときに ID から作る。
 
 ## 仕組み
 

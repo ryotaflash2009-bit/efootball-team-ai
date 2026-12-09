@@ -1,4 +1,5 @@
 import dataJson from "./data/provisional-cards.json";
+import { provisionalImageUrl } from "@/lib/world/player-image";
 
 /**
  * 暫定のカード（2026-10-15・本人の指示「なんとしてでも最新の情報に」）。
@@ -7,6 +8,7 @@ import dataJson from "./data/provisional-cards.json";
  *   作るのは GitHub Actions（scripts/provisional-cards-sync.mjs）で、このファイルの JSON を main へ入れる。DB には書かない。
  * - World に同じ ID が載ったら、同期で JSON から外れる（正式なデータに置き換わる）。読む側でも World の行があれば World を優先する。
  * - 最大レベルは PES Master の利用者の投稿で、分からなければ null（育成の計算は出さない）。
+ * - 画像は PES Master の選手画像（ID から決まる URL）を読むときに入れる（2026-12-10）。World の画像と同じく自前のプロキシを通す。
  */
 export const PROVISIONAL_SOURCE = "pesmaster.com";
 export const PROVISIONAL_SCHEMA = "provisional-world-cards/v1";
@@ -43,7 +45,7 @@ export function validProvisionalRows(raw: unknown): Row[] {
   return out;
 }
 
-const ROWS = validProvisionalRows(dataJson);
+const ROWS = validProvisionalRows(dataJson).map((r) => (r.image_url ? r : { ...r, image_url: provisionalImageUrl(String(r.world_card_id)) }));
 const BY_ID = new Map(ROWS.map((r) => [String(r.world_card_id), r]));
 
 export function provisionalInfoOf(row: Row): ProvisionalInfo {
