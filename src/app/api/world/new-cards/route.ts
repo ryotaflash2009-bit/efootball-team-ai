@@ -25,6 +25,6 @@ export async function GET() {
   });
   const cards = [...recent.map((p) => pick(p, false)), ...listProvisionalPlayers().map((p) => pick(p, true))];
   const res = NextResponse.json({ cards, days: NEW_CARD_DAYS });
-  if (process.env.NODE_ENV === "production") res.headers.set("Cache-Control", "public, max-age=300, stale-while-revalidate=900");
+  if (process.env.NODE_ENV === "production") res.headers.set("Cache-Control", "public, max-age=300, s-maxage=300, stale-while-revalidate=900");
   return res;
 }

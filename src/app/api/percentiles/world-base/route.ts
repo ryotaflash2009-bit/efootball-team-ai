@@ -21,6 +21,6 @@ export async function GET() {
       : { status: d.status };
   const res = NextResponse.json(body);
   // 成果物はデプロイごとに固定。利用者データを含まない。
-  res.headers.set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+  res.headers.set("Cache-Control", "public, max-age=300, s-maxage=300, stale-while-revalidate=3600");
   return res;
 }
