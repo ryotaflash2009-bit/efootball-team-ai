@@ -41,9 +41,10 @@ describe("PES Master → 暫定のカード（2026-10-15・両方にあるカー
     }
   });
 
-  it("最大レベル 0（不明）は null（推測しない）・最大 OVR は持たない・画像・ブースター・日本語名は null", () => {
+  it("最大レベル 0（不明）は null（推測しない）・最大 OVR・ブースター・日本語名は null・画像は PES Master の選手画像", () => {
     const r = mapPesMasterPlayer({ ...FX[0].pm, max_level: 0 }, { fetchedAt: NOW });
-    expect(r.ok && r.row).toMatchObject({ maximum_level: null, ovr_max: null, image_url: null, boost1: null, name_ja: null, max_level_source: null });
+    expect(r.ok && r.row).toMatchObject({ maximum_level: null, ovr_max: null, boost1: null, name_ja: null, max_level_source: null });
+    expect(r.ok && r.row?.image_url).toBe(`https://www.pesmaster.com/efootball-2022/graphics/players/Variation2022/${r.ok && r.row?.world_card_id}_.png`);
     const r2 = mapPesMasterPlayer({ ...FX[0].pm, max_level: 34 }, { fetchedAt: NOW });
     expect(r2.ok && r2.row).toMatchObject({ maximum_level: 34, max_level_source: "pesmaster_user_submitted" });
   });

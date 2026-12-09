@@ -184,7 +184,8 @@ export function mapPesMasterPlayer(pm, ctx) {
       age: int(pm.age),
       height: int(pm.height),
       weight: int(pm.weight),
-      image_url: null,
+      // 選手画像（2026-12-10・本人の指示「画像持たせろ」）。アプリは自前のプロキシを通して出す。
+      image_url: `${PESMASTER_ORIGIN}/efootball-2022/graphics/players/Variation2022/${id}_.png`,
       mobile_image_url: null,
       boost1: null,
       boost2: null,
