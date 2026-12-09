@@ -4,6 +4,7 @@
  * - 画像 URL は SQLite（world_player_cards.image_url / mobile_image_url）に保存済みのものだけを使う。
  *   ユーザー入力を外部 URL として使わない。
  * - 許可ホストは d1zxa6glxh8sq9.cloudfront.net のみ。保存済み URL でも他ホストへは行かない。
+ *   例外: World にまだ無い暫定のカード（PES Master から作る）は、PES Master の選手画像（決まった形のパスだけ）を使う（2026-12-10）。
  * - GET / タイムアウト20秒 / リダイレクト自動追跡なし / 再試行なし。
  * - HTTP 200 かつ image/* かつ 3MB 以内 のときだけ「画像」と認める。
  * - 正常な画像のみプロセス内メモリにキャッシュ（最大32件・TTL1時間・古いものから破棄）。
@@ -19,6 +20,33 @@ const WORLD_IMAGE_PATH_RE =
   /^\/player_(mobile_)?[0-9]{1,20}(_[0-9]{4,20})?\.(webp|png|jpe?g|avif)$/i;
 
 const WORLD_CARD_ID_RE = /^[0-9]{1,20}$/;
+
+/** 暫定のカードの画像（PES Master の選手画像）。ID から決まり、データには保存しない。 */
+export const PESMASTER_IMAGE_HOST = "www.pesmaster.com";
+const PESMASTER_IMAGE_PATH_RE = /^\/efootball-2022\/graphics\/players\/Variation2022\/[0-9]{10,20}_\.png$/;
+
+export function provisionalImageUrl(worldCardId: string): string | null {
+  return /^[0-9]{10,20}$/.test(worldCardId)
+    ? `https://${PESMASTER_IMAGE_HOST}/efootball-2022/graphics/players/Variation2022/${worldCardId}_.png`
+    : null;
+}
+
+/** 暫定のカードの画像 URL として正しい形か（https・PES Master・決まったパス・クエリなし）。 */
+export function isAllowedProvisionalImageUrl(url: string | null | undefined): url is string {
+  if (typeof url !== "string" || url === "") return false;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  return u.protocol === "https:" && u.host === PESMASTER_IMAGE_HOST && u.search === "" && u.hash === "" && PESMASTER_IMAGE_PATH_RE.test(u.pathname);
+}
+
+/** プロキシが取りに行ってよい URL（World の画像か、暫定のカードの画像）。 */
+export function isAllowedProxyImageUrl(url: string | null | undefined): url is string {
+  return isAllowedWorldImageUrl(url) || isAllowedProvisionalImageUrl(url);
+}
 
 export const MAX_IMAGE_BYTES = 3 * 1024 * 1024; // 3MB
 export const FETCH_TIMEOUT_MS = 20_000;
@@ -100,7 +128,7 @@ export type FetchWorldImageResult =
  * 成功時のみキャッシュへ格納。失敗時は理由を返す（呼び出し側でプレースホルダー）。
  */
 export async function fetchWorldImage(storedUrl: string): Promise<FetchWorldImageResult> {
-  if (!isAllowedWorldImageUrl(storedUrl)) {
+  if (!isAllowedProxyImageUrl(storedUrl)) {
     return { ok: false, reason: "url not allowed" };
   }
 

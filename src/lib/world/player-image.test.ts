@@ -131,3 +131,28 @@ describe("fetchWorldImage: 外部アクセスの安全性（fetch をモック�
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("暫定のカードの画像（PES Master）", () => {
+  it("ID から決まった形の URL を作り、それだけを許可する", async () => {
+    const { provisionalImageUrl, isAllowedProvisionalImageUrl, isAllowedProxyImageUrl } = await import("./player-image");
+    const url = provisionalImageUrl("105898861241781");
+    expect(url).toBe("https://www.pesmaster.com/efootball-2022/graphics/players/Variation2022/105898861241781_.png");
+    expect(isAllowedProvisionalImageUrl(url)).toBe(true);
+    expect(isAllowedProxyImageUrl(url)).toBe(true);
+    expect(isAllowedProxyImageUrl(ok)).toBe(true);
+    expect(provisionalImageUrl("abc")).toBeNull();
+    expect(isAllowedProvisionalImageUrl("http://www.pesmaster.com/efootball-2022/graphics/players/Variation2022/105898861241781_.png")).toBe(false);
+    expect(isAllowedProvisionalImageUrl(`${url}?x=1`)).toBe(false);
+    expect(isAllowedProvisionalImageUrl("https://www.pesmaster.com/efootball-2022/graphics/players/107957_.png")).toBe(false);
+    expect(isAllowedProvisionalImageUrl("https://evil.example/efootball-2022/graphics/players/Variation2022/105898861241781_.png")).toBe(false);
+  });
+
+  it("暫定のカードの行には画像の URL が入る", async () => {
+    const { listProvisionalRows } = await import("@/lib/reference-data/provisional/provisional-cards");
+    const rows = listProvisionalRows();
+    if (rows.length === 0) return;
+    for (const r of rows.slice(0, 5)) {
+      expect(r.image_url).toBe(`https://www.pesmaster.com/efootball-2022/graphics/players/Variation2022/${r.world_card_id}_.png`);
+    }
+  });
+});
