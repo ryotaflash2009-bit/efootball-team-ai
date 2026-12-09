@@ -42,3 +42,23 @@ describe("middleware: 内部ページのfail-closed", () => {
     expect(res.status).not.toBe(404);
   });
 });
+
+describe("middleware: ログインの Cookie が無いときは Supabase を呼ばない（関数の CPU を抑える）", () => {
+  it("Cookie の判定", async () => {
+    const { hasSupabaseAuthCookie } = await import("./middleware");
+    const withCookie = (cookie?: string) => new NextRequest("http://localhost:3000/", cookie ? { headers: { cookie } } : undefined);
+    expect(hasSupabaseAuthCookie(withCookie())).toBe(false);
+    expect(hasSupabaseAuthCookie(withCookie("theme=dark; _ga=1"))).toBe(false);
+    expect(hasSupabaseAuthCookie(withCookie("sb-abc-auth-token=x"))).toBe(true);
+    expect(hasSupabaseAuthCookie(withCookie("sb-abc-auth-token.0=x; sb-abc-auth-token.1=y"))).toBe(true);
+    expect(hasSupabaseAuthCookie(withCookie("sb-abc-auth-token-code-verifier=x"))).toBe(true);
+  });
+
+  it("Supabase が設定済みでも、Cookie が無ければ外へ通信せずに通す", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+    const res = await middleware(new NextRequest("http://localhost:3000/players"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+  });
+});
