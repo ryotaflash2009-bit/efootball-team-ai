@@ -7,6 +7,7 @@ import type {
 } from "./types";
 import { WORLD_STAT_DEFS } from "./stats";
 import { isDisplayableWorldImageUrl } from "./image";
+import { isAllowedProvisionalImageUrl } from "./player-image";
 
 /**
  * SQLite の行（snake_case・SqlValue）を画面用の型へ変換する。
@@ -60,7 +61,8 @@ export function rowToListItem(row: Row): WorldPlayerListItem {
     boost2: num(row.boost2),
     appearanceUpdatedAt: str(row.appearance_updated_at),
     // 表示可能なホストのときだけ候補として返す（<img> には渡さない運用）
-    imageUrlCandidate: isDisplayableWorldImageUrl(imageUrl) ? imageUrl : null,
+    // 暫定のカード（World にまだ無い）は PES Master の選手画像。どちらも自前のプロキシを通して出す。
+    imageUrlCandidate: isDisplayableWorldImageUrl(imageUrl) || isAllowedProvisionalImageUrl(imageUrl) ? imageUrl : null,
     mobileImageUrlCandidate: isDisplayableWorldImageUrl(mobileImageUrl) ? mobileImageUrl : null,
     hasEfhubLink: efhubCardId != null,
     efhubCardId,
