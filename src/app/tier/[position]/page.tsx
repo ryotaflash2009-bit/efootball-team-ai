@@ -5,7 +5,7 @@ import { TierContent } from "../tier-content";
 
 // ポジションごとの Tier（2026-10-24: /tier?position= から分けた。あらかじめ作っておき、5 分ごとに作り直す＝初回の表示が速い）
 export const runtime = "nodejs";
-export const revalidate = 300;
+export const revalidate = 3600;
 export const dynamicParams = false;
 
 export function generateStaticParams() {

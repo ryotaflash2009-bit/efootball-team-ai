@@ -8,7 +8,7 @@ import { breadcrumbJsonLd } from "@/lib/seo/structured-data";
 import { ManagerDetailView, ManagerUnavailableView } from "@/components/managers/ManagerDetailView";
 
 export const runtime = "nodejs";
-export const revalidate = 300;
+export const revalidate = 3600;
 
 /** 監督ごとの題名・説明（2026-10-08）。監督名はデータの表記のまま（翻訳しない）。 */
 export async function generateMetadata({ params }: { params: Promise<{ managerId: string }> }) {

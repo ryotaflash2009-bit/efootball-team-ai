@@ -12,8 +12,8 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const IMAGE_CACHE_CONTROL = "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800";
-const PLACEHOLDER_CACHE_CONTROL = "public, max-age=300, s-maxage=300";
+const IMAGE_CACHE_CONTROL = "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800";
+const PLACEHOLDER_CACHE_CONTROL = "public, max-age=300, s-maxage=3600";
 
 let placeholderCache: Buffer | null = null;
 async function readPlaceholder(): Promise<Buffer> {

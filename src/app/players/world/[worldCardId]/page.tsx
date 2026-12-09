@@ -16,7 +16,7 @@ import { WorldPlayerDetailView } from "@/components/world/WorldPlayerDetailView"
 import { PlayerDetailWorldDataUnavailable } from "@/components/world/PlayerDetailWorldDataUnavailable";
 
 export const runtime = "nodejs";
-export const revalidate = 300;
+export const revalidate = 3600;
 
 const DETAIL_TAB_IDS = ["overview", "stats", "skills", "progression", "data"] as const;
 
