@@ -156,3 +156,12 @@ describe("暫定のカードの画像（PES Master）", () => {
     }
   });
 });
+
+describe("暫定のカードの一覧の項目", () => {
+  it("PES Master の画像 URL が imageUrlCandidate に残る", async () => {
+    const { rowToListItem } = await import("./mappers");
+    const url = "https://www.pesmaster.com/efootball-2022/graphics/players/Variation2022/105898861241781_.png";
+    expect(rowToListItem({ world_card_id: "105898861241781", image_url: url }).imageUrlCandidate).toBe(url);
+    expect(rowToListItem({ world_card_id: "1", image_url: "https://evil.example/x.png" }).imageUrlCandidate).toBeNull();
+  });
+});
