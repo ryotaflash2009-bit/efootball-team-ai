@@ -34,15 +34,13 @@ function toCardData(p: WorldPlayerListItem): WorldPlayerCardData {
     registeredPosition: p.registeredPosition,
     cardType: p.cardType,
     hasEfhubLink: p.hasEfhubLink,
-    imageSources: p.provisional
-      ? []
-      : resolveCardImageSources({
-          worldCardId: p.worldCardId,
-          efhubCardId: p.efhubCardId,
-          hasEfhubLink: p.hasEfhubLink,
-          hasWorldImage: p.imageUrlCandidate != null,
-          hasWorldMobileImage: p.mobileImageUrlCandidate != null,
-        }),
+    imageSources: resolveCardImageSources({
+      worldCardId: p.worldCardId,
+      efhubCardId: p.efhubCardId,
+      hasEfhubLink: p.hasEfhubLink,
+      hasWorldImage: p.imageUrlCandidate != null,
+      hasWorldMobileImage: p.mobileImageUrlCandidate != null,
+    }),
     provisional: p.provisional ? true : undefined,
   };
 }
