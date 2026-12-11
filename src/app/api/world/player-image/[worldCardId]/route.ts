@@ -9,6 +9,7 @@ import {
   isAllowedProxyImageUrl,
 } from "@/lib/world/player-image";
 import { getProvisionalRow } from "@/lib/reference-data/provisional/provisional-cards";
+import { composeProvisionalCard } from "@/lib/world/provisional-card-image";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -83,7 +84,23 @@ export async function GET(
     // World にまだ無い暫定のカードは、PES Master の選手画像を使う。
     const provisional = getProvisionalRow(decoded);
     const url = typeof provisional?.image_url === "string" ? provisional.image_url : null;
-    if (url) urls = { imageUrl: url, mobileImageUrl: null };
+    if (url) {
+      // World のカードに近い見た目（背景・顔写真・枠）の 1 枚にする。部品が取れなければ顔写真だけを出す。
+      const card = await composeProvisionalCard(url, typeof provisional?.card_type === "string" ? provisional.card_type : null);
+      if (card.ok) {
+        return new Response(card.body, {
+          status: 200,
+          headers: {
+            "Content-Type": "image/png",
+            "Content-Length": String(card.body.byteLength),
+            "Cache-Control": IMAGE_CACHE_CONTROL,
+            "X-Image-Provisional-Card": "1",
+            "X-Image-Upstream-Requests": String(card.upstreamRequests),
+          },
+        });
+      }
+      urls = { imageUrl: url, mobileImageUrl: null };
+    }
   }
   if (!urls) {
     return placeholderResponse("card not found");
