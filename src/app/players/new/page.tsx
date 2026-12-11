@@ -17,7 +17,7 @@ export const metadata = pageMetadata({
 });
 
 export const runtime = "nodejs";
-export const revalidate = 300;
+export const revalidate = 1800;
 
 /** パック診断に渡せる枚数（`PackCheckView` の上限と同じ）。 */
 const PACK_CHECK_LIMIT = 30;
