@@ -23,8 +23,8 @@ export const metadata = pageMetadata({
 });
 
 export const runtime = "nodejs";
-// 5 分ごとに作り直す（2026-10-18: 初回の表示を速くする。データの照会も 5 分のキャッシュ・/players/new と同じ）
-export const revalidate = 300;
+// 30 分ごとに作り直す（2026-10-18: 初回の表示を速くする。2026-12-11: 関数の CPU を減らすため 5 分から 30 分に延ばした・/players/new と同じ）
+export const revalidate = 1800;
 
 /** クライアントへは生の CDN URL（imageUrlCandidate 等）を渡さず、解決済み imageSources だけ渡す。 */
 function toMiniCardData(p: WorldPlayerListItem): HomeMiniCardData {
@@ -69,7 +69,7 @@ export default async function HomePage() {
   const handling = classifyHomeFailure(settled.failure ? settled.failure.reason : undefined);
   if (handling === "throw") throw settled.failure!.reason;
   const temporaryError = handling === "temporary";
-  // 本番の 5 分ごとの作り直し（ISR）で照会が失敗したら（一時的・データなしのどちらも）投げる＝前の正しいページを出し続ける（2026-10-18/20）。
+  // 本番の 30 分ごとの作り直し（ISR）で照会が失敗したら（一時的・データなしのどちらも）投げる＝前の正しいページを出し続ける（2026-10-18/20）。
   // ビルドの時（前のページが無い）と開発（next dev）は従来どおり、得られた値だけで表示する（「一時的に読み込めなかった」の表示）。
   const isIsrRefresh = process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build";
   if (isIsrRefresh && handling !== "none") throw settled.failure!.reason;
@@ -83,7 +83,7 @@ export default async function HomePage() {
   if (settled.usable(2) && recentR.status === "fulfilled") recent = mixByRecency(recentR.value.players, provisionalRows, base.pageSize).map(toMiniCardData);
   if (settled.usable(3) && managersR.status === "fulfilled") managerCount = managersR.value;
 
-  // 新しいカードの枚数。作り直しの時に取れなければ投げる（少ない枚数のページを 5 分出し続けない）
+  // 新しいカードの枚数。作り直しの時に取れなければ投げる（少ない枚数のページを 30 分出し続けない）
   let recentlyAdded: unknown[];
   try {
     recentlyAdded = await cachedListRecentlyAddedPlayers(NEW_CARD_DAYS, RECENT_LIMIT);
@@ -92,7 +92,7 @@ export default async function HomePage() {
     recentlyAdded = [];
   }
   const provisionalCount = listProvisionalPlayers().length + recentlyAdded.length;
-  // 正式なデータの取り込みが止まっていれば知らせる（選手一覧・新しいカードと同じ規則・2026-11-01）。ISR の作り直し（5 分）ごとに計算する
+  // 正式なデータの取り込みが止まっていれば知らせる（選手一覧・新しいカードと同じ規則・2026-11-01）。ISR の作り直し（30 分）ごとに計算する
   const newestProvisionalAt = listProvisionalPlayers().map((p) => p.provisional?.firstSeenAt ?? null).filter((v): v is string => typeof v === "string").sort().at(-1) ?? null;
   const staleDays = officialStaleDays(world?.syncFinishedAt ?? null, newestProvisionalAt);
 

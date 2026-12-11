@@ -8,7 +8,7 @@ import { breadcrumbJsonLd } from "@/lib/seo/structured-data";
 import { ManagerDetailView, ManagerUnavailableView } from "@/components/managers/ManagerDetailView";
 
 export const runtime = "nodejs";
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 /** 事前には作らず、最初に開かれた時に作って 1 時間使い回す（ISR）。これが無いと毎回のサーバー処理になる（2026-12-09: Vercel の CPU 上限対策）。 */
 export async function generateStaticParams() {
