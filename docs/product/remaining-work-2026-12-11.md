@@ -39,5 +39,4 @@
 ### ユーザーの判断が要らないもの
 
 - ログインが要る画面の最初に読む JS をさらに減らす（まだ 200 kB を超える）
-- `wip/build-inventory-english` の続き（My Builds の英語）
 - `progress.md`・`feature-ledger.md` を最新に保つ
