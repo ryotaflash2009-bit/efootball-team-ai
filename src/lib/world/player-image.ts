@@ -23,7 +23,8 @@ const WORLD_CARD_ID_RE = /^[0-9]{1,20}$/;
 
 /** 暫定のカードの画像（PES Master の選手画像）。ID から決まり、データには保存しない。 */
 export const PESMASTER_IMAGE_HOST = "www.pesmaster.com";
-const PESMASTER_IMAGE_PATH_RE = /^\/efootball-2022\/graphics\/players\/Variation2022\/[0-9]{10,20}_\.png$/;
+/** 選手の顔写真（<ID>_.png）と、カードの部品（背景 0600_0_b01・枠 0600_b07 など）だけ。 */
+const PESMASTER_IMAGE_PATH_RE = /^\/efootball-2022\/graphics\/players\/Variation2022\/(?:[0-9]{10,20}_|0[0-9]{3}_(?:[0-9]{1,4}_)?b0[17](?:_max)?)\.png$/;
 
 export function provisionalImageUrl(worldCardId: string): string | null {
   return /^[0-9]{10,20}$/.test(worldCardId)

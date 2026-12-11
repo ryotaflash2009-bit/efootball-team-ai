@@ -165,3 +165,18 @@ describe("暫定のカードの一覧の項目", () => {
     expect(rowToListItem({ world_card_id: "1", image_url: "https://evil.example/x.png" }).imageUrlCandidate).toBeNull();
   });
 });
+
+describe("暫定のカードの部品（PES Master）", () => {
+  it("背景・枠の決まった形だけを許可する", async () => {
+    const { isAllowedProvisionalImageUrl } = await import("./player-image");
+    const { cardFrameUrls } = await import("./provisional-card-image");
+    for (const t of ["HIGHLIGHT", "SHOWTIME", "EPIC", "BIGTIME", "TRENDING", null, "UNKNOWN"]) {
+      const { back, front } = cardFrameUrls(t);
+      expect(isAllowedProvisionalImageUrl(back)).toBe(true);
+      expect(isAllowedProvisionalImageUrl(front)).toBe(true);
+    }
+    expect(cardFrameUrls("UNKNOWN")).toEqual(cardFrameUrls("HIGHLIGHT"));
+    expect(isAllowedProvisionalImageUrl("https://www.pesmaster.com/efootball-2022/graphics/players/Variation2022/0600_1288_b02.png")).toBe(false);
+    expect(isAllowedProvisionalImageUrl("https://www.pesmaster.com/efootball-2022/graphics/players/Variation2022/../x.png")).toBe(false);
+  });
+});
