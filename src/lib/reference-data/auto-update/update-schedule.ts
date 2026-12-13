@@ -17,12 +17,13 @@ export const DETECTION_WORKFLOW_FILE = "reference-data-update-detection.yml";
 export const DETECTION_ENABLE_VARIABLE = "REFERENCE_DATA_AUTO_UPDATE_DETECTION_ENABLED";
 
 /**
- * 検出のschedule: 毎時17分（本人の決定 2026-10-04: 24時間・1時間おき。それ以前は週1回）。毎時00分の集中を避ける。
+ * 検出のschedule: 週1回・日本時間の月曜 03:17（UTC の日曜 18:17）。2026-12-13 の本人の決定: 毎時（2026-10-04〜）にしてから
+ * World が 2026-10-20 以降すべての回に HTTP 429 を返したため、変数で約 2 週間止めてから、429 の出なかった 9 月と同じ週 1 回で再開する。
  * World全件はincremental取得が使えない(sortBy UPDATED_ATはHTTP 400)ため1回あたり約445 requestになる。そのため毎時は
  * Managersの完全な比較(1 request)とWorldの軽い確認(1 request)だけを行い、World全件はWorldの信号の変化・6時間ごと・
  * 失敗後の再試行(2時間)・手動実行のときだけ行う(update-detection-light.ts)。
  */
-export const DETECTION_CRON = "17 * * * *";
+export const DETECTION_CRON = "17 18 * * 0";
 
 export type ScheduledStage = "detection";
 export type NeverScheduledStage = "backup" | "production_apply" | "rollback" | "restore";
