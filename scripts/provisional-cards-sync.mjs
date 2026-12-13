@@ -20,6 +20,7 @@ import {
   mapPesMasterPlayer,
   nextProvisionalCards,
   idsToFetch,
+  provisionalContentChanged,
   personKey,
   learnAliases,
 } from "./lib/pesmaster-provisional.mjs";
@@ -28,6 +29,8 @@ const FILE = "src/lib/reference-data/provisional/data/provisional-cards.json";
 const UA = "TeamAIXI-provisional-sync/1.0 (+https://efootball-team-ai.vercel.app)";
 const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
+/** 読んだ時刻の記録（commit しない・Actions cache に置く）。無ければ JSON の fetched_at だけで決める。 */
+const stateFile = argv.includes("--state") ? argv[argv.indexOf("--state") + 1] : null;
 const site = argv.includes("--site") ? argv[argv.indexOf("--site") + 1] : "https://efootball-team-ai.vercel.app";
 const now = new Date().toISOString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -109,7 +112,16 @@ async function samePersonCard(id, nameEn) {
 }
 
 // 3. 取り直しが要るカードを PES Master から読む
-const toFetch = idsToFetch({ featuredIds, previous, worldIds, now });
+let checkedAt = {};
+if (stateFile && existsSync(stateFile)) {
+  try {
+    const st = JSON.parse(readFileSync(stateFile, "utf8"));
+    if (st && typeof st.checkedAt === "object") checkedAt = st.checkedAt;
+  } catch {
+    checkedAt = {};
+  }
+}
+const toFetch = idsToFetch({ featuredIds, previous, worldIds, now, checkedAt });
 const leagueByTeam = new Map();
 const regionByNat = new Map();
 const leagueByName = new Map();
@@ -155,8 +167,8 @@ for (const id of toFetch) {
 
 // 4. 次の一覧
 const cards = nextProvisionalCards({ previous, fetched, worldIds, now });
-const strip = (list) => JSON.stringify(list.map(({ fetched_at, ...r }) => r));
-const changed = strip(cards) !== strip(previous) || fetched.length > 0 || JSON.stringify(aliases) !== JSON.stringify(previousFile.aliases ?? null);
+// 中身が変わったときだけ書く（時刻だけの違いでは書かない＝本番のデプロイを起こさない・2026-12-13）。
+const changed = provisionalContentChanged({ previousCards: previous, nextCards: cards, previousAliases: previousFile.aliases, nextAliases: aliases });
 const summary = {
   status: "ok",
   featured: featuredIds.length,
@@ -175,6 +187,12 @@ const summary = {
 };
 console.log(JSON.stringify(summary));
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `provisional cards: ${JSON.stringify(summary)}\n`);
+if (!dryRun && stateFile) {
+  const ids = new Set(cards.map((r) => r.world_card_id));
+  const next = Object.fromEntries(Object.entries(checkedAt).filter(([id]) => ids.has(id)));
+  for (const r of fetched) next[r.world_card_id] = now;
+  writeFileSync(stateFile, JSON.stringify({ checkedAt: next }) + "\n");
+}
 if (!dryRun && changed) {
   writeFileSync(FILE, JSON.stringify({ schema: PROVISIONAL_SCHEMA, source: PROVISIONAL_SOURCE, updatedAt: now, aliases, cards }, null, 1) + "\n");
   console.log(`wrote ${FILE}`);

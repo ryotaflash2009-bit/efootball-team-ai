@@ -137,11 +137,13 @@ describe("リポジトリ内の全workflow: scheduleは検出workflow・検出�
     expect(body.match(/^\s+run: .*/gm)).toEqual(["        run: node scripts/official-news-signal.mjs"]);
   });
 
-  it("暫定のカードの同期: Secrets/Environment なし・検出の変数と停止の変数の Gate・書くのは暫定のカードの JSON だけ・push の前にテスト", () => {
+  it("暫定のカードの同期: Secrets/Environment なし・停止の変数の Gate（検出の変数には連動しない・2026-12-13）・書くのは暫定のカードの JSON だけ・push の前にテスト", () => {
     const body = code(readWf(PROVISIONAL_WORKFLOW_FILE));
     expect(body).not.toMatch(/secrets\./);
     expect(body).not.toMatch(/^\s*environment\s*:/m);
-    expect(body).toMatch(/vars\.REFERENCE_DATA_AUTO_UPDATE_DETECTION_ENABLED == 'true' && vars\.REFERENCE_DATA_PROVISIONAL_CARDS_DISABLED != 'true'/);
+    expect(body).toMatch(/if: \$\{\{ vars\.REFERENCE_DATA_PROVISIONAL_CARDS_DISABLED != 'true' \}\}/);
+    expect(body).not.toMatch(/REFERENCE_DATA_AUTO_UPDATE_DETECTION_ENABLED/);
+    expect(body).toMatch(/provisional-cards-sync\.mjs --state \.provisional-fetch-state\.json/);
     expect(body).toMatch(/git add src\/lib\/reference-data\/provisional\/data\/provisional-cards\.json\n/);
     expect(body).toMatch(/npx vitest run src\/lib\/reference-data\/provisional/);
     expect(body).toMatch(/reference-data-production-apply\.yml/); // 実行中の Apply があれば何もしない
@@ -172,7 +174,10 @@ describe("リポジトリ内の全workflow: scheduleは検出workflow・検出�
     expect(body).toContain("--workflow reference-data-production-apply.yml");
     expect(body).toMatch(/\[\[ "\$id" =~ \^\[0-9\]\{1,20\}\$ \]\]/);
     expect(body).toContain("staleApprovalRunsToCancel");
-    expect(body).toContain(`vars.${DETECTION_ENABLE_VARIABLE} == 'true' && vars.REFERENCE_DATA_DETECTION_WATCHDOG_DISABLED != 'true'`);
+    // 2026-12-13: job は見張りの停止の変数だけで決め、検出に関わる 2 つの段階は検出の変数・暫定のカードの段階はその停止の変数で決める
+    expect(body).toContain("if: ${{ vars.REFERENCE_DATA_DETECTION_WATCHDOG_DISABLED != 'true' && (github.event_name == 'schedule' || inputs.confirm == 'watchdog') }}");
+    expect(body.match(new RegExp(`if: \\$\\{\\{ vars\\.${DETECTION_ENABLE_VARIABLE} == 'true' \\}\\}`, "g"))).toHaveLength(2);
+    expect(body).toMatch(/- name: Decide and dispatch provisional cards sync\n\s+if: \$\{\{ vars\.REFERENCE_DATA_PROVISIONAL_CARDS_DISABLED != 'true' \}\}/);
     // 書き込みの権限は job の actions: write だけ（workflow 全体は contents: read）
     expect(body.match(/:\s*write/g)).toEqual([": write"]);
     expect(body).toMatch(/permissions:\s*\n\s+contents: read\s*\n\s+actions: write/);

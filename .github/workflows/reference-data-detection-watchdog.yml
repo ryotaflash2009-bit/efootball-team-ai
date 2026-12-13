@@ -30,7 +30,8 @@ concurrency:
 
 jobs:
   watchdog:
-    if: ${{ vars.REFERENCE_DATA_AUTO_UPDATE_DETECTION_ENABLED == 'true' && vars.REFERENCE_DATA_DETECTION_WATCHDOG_DISABLED != 'true' && (github.event_name == 'schedule' || inputs.confirm == 'watchdog') }}
+    # 2026-12-13: World の検出を止めている間も暫定のカードの同期の見張りは動かす。検出に関わる段階だけ検出の変数で止める。
+    if: ${{ vars.REFERENCE_DATA_DETECTION_WATCHDOG_DISABLED != 'true' && (github.event_name == 'schedule' || inputs.confirm == 'watchdog') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -53,6 +54,7 @@ jobs:
       # 2026-10-11: 承認待ちのまま 24 時間を過ぎた Production Apply（Backup の期限切れで実行できない）を取り消し、
       # 書き込みの concurrency が埋まって次の候補が進めない状態を解く。Production への書き込みは無い（run の取り消しだけ）。
       - name: Cancel stale approval-waiting applies
+        if: ${{ vars.REFERENCE_DATA_AUTO_UPDATE_DETECTION_ENABLED == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -77,6 +79,7 @@ jobs:
           done < cancel-ids.txt
 
       - name: Decide and dispatch
+        if: ${{ vars.REFERENCE_DATA_AUTO_UPDATE_DETECTION_ENABLED == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -102,6 +105,7 @@ jobs:
       # 2026-10-25（本人の指示「自動更新の頻度は落とすな」）: GitHub の schedule の遅れ・欠落で暫定のカードの同期（毎時）が
       # 2 時間を超えて始まっていなければ 1 回だけ起動する。同期は PES Master と公開 API を読むだけ（Secrets・Production なし）。
       - name: Decide and dispatch provisional cards sync
+        if: ${{ vars.REFERENCE_DATA_PROVISIONAL_CARDS_DISABLED != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

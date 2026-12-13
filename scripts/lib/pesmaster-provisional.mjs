@@ -227,8 +227,10 @@ export function nextProvisionalCards({ previous, fetched, worldIds, now }) {
 }
 
 /** 取り直しが要る ID（新しい・最大レベルが不明で前回から 24 時間以上たった）。 */
-export function idsToFetch({ featuredIds, previous, worldIds, now, maxPerRun = 80 }) {
+export function idsToFetch({ featuredIds, previous, worldIds, now, maxPerRun = 80, checkedAt = {} }) {
   const prevById = new Map((previous ?? []).map((r) => [r.world_card_id, r]));
+  // 最後に読んだ時刻: JSON の fetched_at と、commit しなかった回の記録（Actions cache の checkedAt）の新しい方（2026-12-13）。
+  const lastChecked = (prev) => Math.max(Date.parse(prev.fetched_at) || 0, Date.parse(checkedAt[prev.world_card_id] ?? "") || 0);
   const n = Date.parse(now);
   const out = [];
   const candidates = [...new Set([...(featuredIds ?? []), ...(previous ?? []).map((r) => r.world_card_id)])];
@@ -236,7 +238,7 @@ export function idsToFetch({ featuredIds, previous, worldIds, now, maxPerRun = 8
     if (worldIds.has(id)) continue;
     const prev = prevById.get(id);
     if (!prev) out.push(id);
-    else if (prev.maximum_level == null && n - Date.parse(prev.fetched_at) >= 24 * 60 * 60 * 1000) out.push(id);
+    else if (prev.maximum_level == null && n - lastChecked(prev) >= 24 * 60 * 60 * 1000) out.push(id);
   }
   return out.slice(0, maxPerRun);
 }
@@ -260,4 +262,13 @@ export function learnAliases({ aliases, graduated }) {
     if (row?.pm_league_name && typeof official?.league === "string" && official.league && row.pm_league_name !== official.league) next.league[row.pm_league_name] = official.league;
   }
   return next;
+}
+
+/**
+ * 中身が変わったか（読んだ時刻 fetched_at と updatedAt だけの違いは変わっていないとみなす）。
+ * 2026-12-13: 時刻だけの commit が 1 日 5 回ほど本番のデプロイを起こし、キャッシュを捨てて関数の CPU を使っていた。
+ */
+export function provisionalContentChanged({ previousCards, nextCards, previousAliases, nextAliases }) {
+  const strip = (list) => JSON.stringify((list ?? []).map(({ fetched_at, ...r }) => r));
+  return strip(nextCards) !== strip(previousCards) || JSON.stringify(nextAliases) !== JSON.stringify(previousAliases ?? null);
 }
