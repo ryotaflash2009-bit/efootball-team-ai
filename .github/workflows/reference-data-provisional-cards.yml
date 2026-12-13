@@ -8,7 +8,9 @@ name: Reference data provisional cards
 # - 毎時 2 回（7 分・37 分・2026-10-25）。GitHub の schedule の遅れ・欠落は watchdog も補う（2 時間を超えたら起動）。
 # - main を動かすため、Orchestrator・Production apply・Backup が実行中・待機中なら何もしない（Apply の binding した SHA を変えない）。
 # - push の前に暫定のカードの契約のテストを通す。書くのは上の JSON だけ（それ以外の変更があれば失敗にする）。
-# - 停止: リポジトリの変数 REFERENCE_DATA_PROVISIONAL_CARDS_DISABLED を "true"。検出の変数が "true" でなければ動かない。
+# - 停止: リポジトリの変数 REFERENCE_DATA_PROVISIONAL_CARDS_DISABLED を "true"。
+#   2026-12-13: World の検出を止めている間も動かすため、検出の変数には連動させない（World へはアクセスしない）。
+# - 中身が変わったときだけ commit する（読んだ時刻だけの違いでは commit しない・2026-12-13）。
 
 on:
   schedule:
@@ -25,7 +27,7 @@ concurrency:
 
 jobs:
   sync:
-    if: ${{ vars.REFERENCE_DATA_AUTO_UPDATE_DETECTION_ENABLED == 'true' && vars.REFERENCE_DATA_PROVISIONAL_CARDS_DISABLED != 'true' }}
+    if: ${{ vars.REFERENCE_DATA_PROVISIONAL_CARDS_DISABLED != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -56,13 +58,29 @@ jobs:
           done
           echo "busy=$busy" >> "$GITHUB_OUTPUT"
 
+      # 2026-12-13: 読んだ時刻は Actions cache に置く（中身が変わらない回は commit しない＝本番のデプロイを起こさない）。
+      - name: Restore the fetch state
+        if: steps.busy.outputs.busy == '0'
+        uses: actions/cache/restore@v4
+        with:
+          path: .provisional-fetch-state.json
+          key: provisional-fetch-state-${{ github.run_id }}
+          restore-keys: provisional-fetch-state-
+
       - name: Sync provisional cards
         if: steps.busy.outputs.busy == '0'
         id: sync
         run: |
           set -euo pipefail
-          node scripts/provisional-cards-sync.mjs | tee sync.log
+          node scripts/provisional-cards-sync.mjs --state .provisional-fetch-state.json | tee sync.log
           if git diff --quiet -- src/lib/reference-data/provisional/data/provisional-cards.json; then echo "changed=0" >> "$GITHUB_OUTPUT"; else echo "changed=1" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Save the fetch state
+        if: steps.busy.outputs.busy == '0' && hashFiles('.provisional-fetch-state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .provisional-fetch-state.json
+          key: provisional-fetch-state-${{ github.run_id }}
 
       - name: Check the data against the repository contract before pushing
         if: steps.busy.outputs.busy == '0' && steps.sync.outputs.changed == '1'

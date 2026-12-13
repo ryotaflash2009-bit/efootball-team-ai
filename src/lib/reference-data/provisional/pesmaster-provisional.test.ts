@@ -146,3 +146,24 @@ describe("アプリが読む暫定のカードの JSON", () => {
     expect(parsePreviousFeaturedDate("<p>none</p>")).toBeNull();
   });
 });
+
+describe("時刻だけの違いでは commit しない（2026-12-13）", () => {
+  it("fetched_at と updatedAt だけが違えば変わっていない・中身や対応表が違えば変わった", async () => {
+    const { provisionalContentChanged } = await import("../../../../scripts/lib/pesmaster-provisional.mjs");
+    const a = [{ world_card_id: "1", name_en: "A", fetched_at: "2026-12-01T00:00:00Z" }];
+    const b = [{ world_card_id: "1", name_en: "A", fetched_at: "2026-12-13T00:00:00Z" }];
+    const aliases = { nationality: {}, league: {} };
+    expect(provisionalContentChanged({ previousCards: a, nextCards: b, previousAliases: aliases, nextAliases: aliases })).toBe(false);
+    expect(provisionalContentChanged({ previousCards: a, nextCards: [{ ...b[0], name_en: "B" }], previousAliases: aliases, nextAliases: aliases })).toBe(true);
+    expect(provisionalContentChanged({ previousCards: a, nextCards: b, previousAliases: aliases, nextAliases: { nationality: { X: "Y" }, league: {} } })).toBe(true);
+  });
+
+  it("commit しなかった回に読んだカードは、cache の記録から 24 時間は読み直さない", async () => {
+    const { idsToFetch } = await import("../../../../scripts/lib/pesmaster-provisional.mjs");
+    const now = "2026-12-13T12:00:00Z";
+    const prev = [{ world_card_id: "1", maximum_level: null, fetched_at: "2026-12-10T00:00:00Z" }];
+    expect(idsToFetch({ featuredIds: [], previous: prev, worldIds: new Set(), now })).toEqual(["1"]);
+    expect(idsToFetch({ featuredIds: [], previous: prev, worldIds: new Set(), now, checkedAt: { "1": "2026-12-13T06:00:00Z" } })).toEqual([]);
+    expect(idsToFetch({ featuredIds: [], previous: prev, worldIds: new Set(), now, checkedAt: { "1": "2026-12-12T06:00:00Z" } })).toEqual(["1"]);
+  });
+});
