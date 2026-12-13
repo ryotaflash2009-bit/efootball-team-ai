@@ -5,8 +5,10 @@ name: Reference data update detection
 
 # Automatic update DETECTION only (no Secrets, no Environment, no Production connection).
 #
-# - Triggers: hourly schedule at minute 17 (owner decision 2026-10-04: check every hour, 24 times a day; previously weekly
-#   since 2026-09-25) and workflow_dispatch with confirm "detect".
+# - Triggers: weekly schedule, Mondays 03:17 JST (owner decision 2026-12-13: World has answered HTTP 429 to every run
+#   since 2026-10-20 while detection ran hourly (2026-10-04 to 2026-12-13). Detection is paused with the variable for
+#   about two weeks, then resumed at the weekly pace that never hit 429 in September) and workflow_dispatch with
+#   confirm "detect".
 #   Every scheduled run compares managers.json fully (1 request) and fetches one World search page (1 request) as a
 #   light signal. The full World scan (~445 requests) runs only when that signal changes, when the last full scan is
 #   6 hours old, after a failed full scan (2-hour backoff), or on a manual run (update-detection-light.ts). A light run
@@ -27,7 +29,7 @@ name: Reference data update detection
 
 on:
   schedule:
-    - cron: "17 * * * *"   # every hour at minute 17 (avoids the top-of-hour peak; UTC/JST makes no difference hourly)
+    - cron: "17 18 * * 0"   # weekly: Sunday 18:17 UTC = Monday 03:17 JST (2026-12-13; was hourly)
   workflow_dispatch:
     inputs:
       confirm:

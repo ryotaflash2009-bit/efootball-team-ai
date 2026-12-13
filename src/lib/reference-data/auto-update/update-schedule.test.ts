@@ -47,19 +47,16 @@ describe("検出workflowの静的監査", () => {
   const yaml = readWf(DETECTION_WORKFLOW_FILE);
   const body = code(yaml);
 
-  it("トリガーは毎時のscheduleと確認入力付きworkflow_dispatchだけ(push・pull_request等を持たない)", () => {
-    expect(body).toMatch(/^on:\s*\n\s+schedule:\s*\n\s+- cron: "17 \* \* \* \*"\s*\n\s+workflow_dispatch:\s*\n\s+inputs:/m);
+  it("トリガーは週1回のscheduleと確認入力付きworkflow_dispatchだけ(push・pull_request等を持たない)", () => {
+    expect(body).toMatch(/^on:\s*\n\s+schedule:\s*\n\s+- cron: "17 18 \* \* 0"\s*\n\s+workflow_dispatch:\s*\n\s+inputs:/m);
     expect(body.match(/- cron:/g)).toHaveLength(1);
     expect(body).not.toMatch(/^\s*(push|pull_request|pull_request_target|workflow_run|repository_dispatch|workflow_call)\s*:/m);
   });
 
-  it("cronは毎時17分(本人の決定 2026-10-04: 24時間・1時間おき・1日最大24回。毎時00分を避ける)", () => {
-    expect(DETECTION_CRON).toBe("17 * * * *");
+  it("cronは週1回・日本時間の月曜 03:17(本人の決定 2026-12-13: 毎時の間に World が 429 を返し続けたため、9 月と同じ週 1 回へ戻す)", () => {
+    expect(DETECTION_CRON).toBe("17 18 * * 0");
     const [min, hour, dom, mon, dow] = DETECTION_CRON.split(" ");
-    expect(min).toBe("17");
-    expect(min.split(",")).toHaveLength(1);
-    // 毎時・毎日（1時間おきなので UTC/JST の差は結果に影響しない）
-    expect([hour, dom, mon, dow]).toEqual(["*", "*", "*", "*"]);
+    expect([min, hour, dom, mon, dow]).toEqual(["17", "18", "*", "*", "0"]);
     expect(body).toContain(`- cron: "${DETECTION_CRON}"`);
   });
 
