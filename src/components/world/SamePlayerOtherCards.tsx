@@ -2,7 +2,7 @@
 
 import "@/lib/i18n/dictionaries/ja-ns/playerDetailPage";
 import "@/lib/i18n/dictionaries/ja-ns/worldPlayerCard";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useT, useLocale } from "@/lib/i18n/LocaleContext";
 import { Surface } from "@/components/ui/Surface";
@@ -12,6 +12,7 @@ import { resolvePlayerDisplayName } from "@/lib/i18n/display-name";
 import { otherCardsOfSamePlayer, type OtherCardSummary } from "@/lib/world/same-player-cards";
 import { useMyTeam } from "@/lib/user-cards/hooks";
 import { fetchJsonRetry } from "@/lib/fetch-json-retry";
+import { useNearViewport } from "@/lib/hooks/use-near-viewport";
 
 /**
  * 同じ選手の別のカード（2026-10-11）。同じ選手かどうかはカード ID の下位 20 ビット（人物のキー）で決める。
@@ -25,7 +26,11 @@ export function SamePlayerOtherCards({ worldCardId, nameEn }: { worldCardId: str
   const [cards, setCards] = useState<OtherCardSummary[] | null>(null);
   const { getByWorldId } = useMyTeam();
   const isOwned = (id: string) => { const r = getByWorldId(id); return !!r && r.ownershipStatus === "owned" && !r.deletedAt; };
+  // 欄が画面に近づいたときだけ読む（開くだけの閲覧やクローラーで API を呼ばない・2026-12-25）
+  const sentinel = useRef<HTMLDivElement | null>(null);
+  const near = useNearViewport(sentinel);
   useEffect(() => {
+    if (!near) return;
     const key = personKeyOf(worldCardId);
     const name = (nameEn ?? "").trim();
     if (!key || !name) {
@@ -46,9 +51,10 @@ export function SamePlayerOtherCards({ worldCardId, nameEn }: { worldCardId: str
       if (!controller.signal.aborted) setCards([]);
     });
     return () => controller.abort();
-  }, [worldCardId, nameEn]);
+  }, [near, worldCardId, nameEn]);
 
-  if (!cards || cards.length === 0) return null;
+  if (!cards) return <div ref={sentinel} aria-hidden="true" />;
+  if (cards.length === 0) return null;
   return (
     <Surface data-testid="same-player-other-cards">
       <SectionHeader title={t("playerDetailPage", "samePlayerOtherCardsHeadingTemplate").replace("{count}", String(cards.length))} as="h2" hint={t("playerDetailPage", "samePlayerOtherCardsHint")} />

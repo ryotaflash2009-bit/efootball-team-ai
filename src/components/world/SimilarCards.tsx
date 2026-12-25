@@ -1,7 +1,7 @@
 "use client";
 
 import "@/lib/i18n/dictionaries/ja-ns/playerDetailPage";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useT, useLocale } from "@/lib/i18n/LocaleContext";
 import { Surface } from "@/components/ui/Surface";
@@ -9,6 +9,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { resolvePlayerDisplayName } from "@/lib/i18n/display-name";
 import { useMyTeam } from "@/lib/user-cards/hooks";
 import { fetchJsonRetry } from "@/lib/fetch-json-retry";
+import { useNearViewport } from "@/lib/hooks/use-near-viewport";
 import "@/lib/i18n/dictionaries/ja-ns/worldPlayerCard";
 import { pickSimilarCards, similarCardsQuery, type SimilarCardSummary } from "@/lib/world/similar-cards";
 
@@ -33,7 +34,11 @@ export function SimilarCards({
   const { getByWorldId } = useMyTeam();
   const isOwned = (id: string) => { const r = getByWorldId(id); return !!r && r.ownershipStatus === "owned" && !r.deletedAt; };
   const qs = similarCardsQuery({ registeredPosition, playingStyle, ovrMax });
+  // 欄が画面に近づいたときだけ読む（開くだけの閲覧やクローラーで API を呼ばない・2026-12-25）
+  const sentinel = useRef<HTMLDivElement | null>(null);
+  const near = useNearViewport(sentinel);
   useEffect(() => {
+    if (!near) return;
     if (!qs || ovrMax == null) {
       setCards([]);
       return;
@@ -46,9 +51,10 @@ export function SimilarCards({
       if (!controller.signal.aborted) setCards([]);
     });
     return () => controller.abort();
-  }, [worldCardId, qs, ovrMax]);
+  }, [near, worldCardId, qs, ovrMax]);
 
-  if (!cards || cards.length === 0 || !qs) return null;
+  if (!cards) return <div ref={sentinel} aria-hidden="true" />;
+  if (cards.length === 0 || !qs) return null;
   const more = new URLSearchParams(qs);
   more.delete("pageSize");
   return (

@@ -13,6 +13,8 @@ const nextConfig = {
         source: "/:path*",
         headers: buildSecurityHeaders(isDev),
       },
+      // API の noindex。ミドルウェアは CPU を減らすため API を通さない（src/middleware.ts の matcher）。非公開の間は上の全体の noindex が付く。
+      ...(process.env.NEXT_PUBLIC_SEARCH_INDEXING === "enabled" ? [{ source: "/api/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }] : []),
     ];
   },
 };

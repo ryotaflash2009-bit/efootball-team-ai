@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { isRecentlyAdded } from "@/lib/new-cards/constants";
-import { cachedGetEfhubAnalysisDetail, cachedGetPlayerByWorldId } from "@/lib/reference-data/runtime/cached-queries";
+import { cachedGetEfhubAnalysisDetail, cachedGetPlayerByWorldId, retryPageSoon } from "@/lib/reference-data/runtime/cached-queries";
 import { getPlayerByWorldId } from "@/lib/world/repository";
 import { WorldDataUnavailableError } from "@/lib/world/db";
 import { worldCardIdSchema } from "@/lib/world/schemas";
@@ -16,9 +16,9 @@ import { WorldPlayerDetailView } from "@/components/world/WorldPlayerDetailView"
 import { PlayerDetailWorldDataUnavailable } from "@/components/world/PlayerDetailWorldDataUnavailable";
 
 export const runtime = "nodejs";
-export const revalidate = 21600;
+export const revalidate = 604800; // 7 日（デプロイでも作り直す）。中の照会のキャッシュ（cached-queries.ts）も同じ長さにする
 
-/** 事前には作らず、最初に開かれた時に作って 1 時間使い回す（ISR）。これが無いと毎回のサーバー処理になる（2026-12-09: Vercel の CPU 上限対策）。 */
+/** 事前には作らず、最初に開かれた時に作って使い回す（ISR）。これが無いと毎回のサーバー処理になる（2026-12-09: Vercel の CPU 上限対策）。 */
 export async function generateStaticParams() {
   return [];
 }
@@ -41,6 +41,7 @@ export async function generateMetadata({ params }: { params: Promise<{ worldCard
     // 暫定のカード（正式なデータの前）は検索に出さない（2026-10-15）
     return p.provisional ? { ...meta, robots: { index: false, follow: true } } : meta;
   } catch {
+    await retryPageSoon();
     return {};
   }
 }
@@ -57,12 +58,16 @@ export default async function WorldPlayerDetailPage({
 
   // 分析（EFHUB）の読み込みはカード ID だけで始められるため、選手データの読み込みと並行して始める（直列の待ちをなくす。2026-10-04）。
   // 失敗しても分析なしで表示する（従来どおり）。選手が無い・データが使えない場合は結果を使わない。
-  const analysisPromise = cachedGetEfhubAnalysisDetail(parsed.data).catch(() => null);
+  const analysisPromise = cachedGetEfhubAnalysisDetail(parsed.data).catch(async () => {
+    await retryPageSoon();
+    return null;
+  });
   let player: Awaited<ReturnType<typeof getPlayerByWorldId>> = null;
   try {
     player = await cachedGetPlayerByWorldId(parsed.data);
   } catch (err) {
     if (err instanceof WorldDataUnavailableError) {
+      await retryPageSoon();
       return (
         <PageContainer>
           <PlayerDetailWorldDataUnavailable />

@@ -3,9 +3,9 @@ import { pageMetadata } from "@/lib/seo/page-metadata";
 import { POSITION_ORDER } from "@/lib/tier/own-tier";
 import { TierContent } from "../tier-content";
 
-// ポジションごとの Tier（2026-10-24: /tier?position= から分けた。あらかじめ作っておき、5 分ごとに作り直す＝初回の表示が速い）
+// ポジションごとの Tier（2026-10-24: /tier?position= から分けた。あらかじめ作っておき、1 日ごとに作り直す＝初回の表示が速い）
 export const runtime = "nodejs";
-export const revalidate = 3600;
+export const revalidate = 86400;
 export const dynamicParams = false;
 
 export function generateStaticParams() {
