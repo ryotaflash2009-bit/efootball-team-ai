@@ -5,14 +5,14 @@ import { listAllManagerIds } from "@/lib/managers/repository";
 
 /**
  * /sitemap.xml（2026-10-08・2026-10-09 に選手・監督の詳細を追加）。検索への登録を許可していない間は 404。
- * ID の一覧は 1 時間ごとに作り直す（データの更新は毎時の検知・World の反映に合わせる）。
+ * ID の一覧は 1 日ごとに作り直す（データの更新は毎時の検知・World の反映に合わせる）。
  */
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 const loadIds = unstable_cache(
   async () => ({ worldCardIds: await listAllWorldCardIds(), managerIds: await listAllManagerIds() }),
   ["seo:sitemap-ids:v1"],
-  { revalidate: 3600 },
+  { revalidate: 86400 },
 );
 
 export async function GET() {

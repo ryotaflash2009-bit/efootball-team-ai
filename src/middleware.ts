@@ -81,6 +81,21 @@ export function hasSupabaseAuthCookie(request: NextRequest): boolean {
 }
 
 export const config = {
-  // 選手画像の中継・OG 画像は Cookie も noindex も要らない（/api/ は robots.txt で除外済み）ので、ミドルウェアを通さない。
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/world/player-image/|api/player-image/|og-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|woff2?)$).*)"],
+  // ミドルウェアも関数の CPU を使う（2026-12 は全体の約 3 割）ので、することがある応答だけ通す（2026-12-25）。値は静的な文字列だけ（Next.js の決まり）。
+  // 選手画像の中継・OG 画像は Cookie も noindex も要らないので、どの場合も通さない。
+  matcher: [
+    // 1. ログインの Cookie がある: セッションを更新する（hasSupabaseAuthCookie と同じ名前）
+    {
+      source: "/((?!_next/static|_next/image|favicon.ico|api/world/player-image/|api/player-image/|og-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|woff2?)$).*)",
+      has: [{ type: "header", key: "cookie", value: ".*sb-.*-auth-token.*" }],
+    },
+    // 2. 正式な URL 以外のホスト（デプロイごとの URL・手元）: noindex を付ける
+    {
+      source: "/((?!_next/static|_next/image|favicon.ico|api/world/player-image/|api/player-image/|og-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|woff2?)$).*)",
+      missing: [{ type: "host", value: "efootball-team-ai.vercel.app" }],
+    },
+    // 3. それ以外: 検索に出す公開の画面（/・/players・/players/new・選手と監督・大文字の /tier/XX・/compare・サイトマップ）と API は
+    //    転送も noindex も無いので通さない。API の noindex は next.config.mjs が付ける。ここに無い画面は従来どおり通す。
+    "/((?!$|players$|players/new$|players/world/[^/]+$|managers$|managers/[^/]+$|tier/[A-Z]+$|compare$|sitemap\\.xml$|api/|_next/static|_next/image|favicon.ico|og-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|woff2?)$).*)",
+  ],
 };

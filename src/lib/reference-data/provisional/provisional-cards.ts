@@ -45,6 +45,11 @@ export function validProvisionalRows(raw: unknown): Row[] {
   return out;
 }
 
+/** 暫定のデータの版（同期で中身が変わったときだけ変わる）。デプロイをまたいで残るキャッシュの key に使う。 */
+export function provisionalDataVersion(): string {
+  return String((dataJson as { updatedAt?: unknown }).updatedAt ?? "none");
+}
+
 const ROWS = validProvisionalRows(dataJson).map((r) => (r.image_url ? r : { ...r, image_url: provisionalImageUrl(String(r.world_card_id)) }));
 const BY_ID = new Map(ROWS.map((r) => [String(r.world_card_id), r]));
 

@@ -1,7 +1,7 @@
 import { loadPlayers } from "@/lib/players";
 import { cachedListRecentlyAddedPlayers } from "@/lib/reference-data/runtime/cached-queries";
 import { listProvisionalPlayers } from "@/lib/world/repository";
-import { cachedGetManagerCount, cachedGetSourceMeta, cachedListPlayers } from "@/lib/reference-data/runtime/cached-queries";
+import { cachedGetManagerCount, cachedGetSourceMeta, cachedListPlayers, retryPageSoon } from "@/lib/reference-data/runtime/cached-queries";
 import { getSourceMeta, listPlayers } from "@/lib/world/repository";
 import { getManagerCount } from "@/lib/managers/repository";
 import type { WorldPlayerListItem } from "@/lib/world/types";
@@ -23,8 +23,8 @@ export const metadata = pageMetadata({
 });
 
 export const runtime = "nodejs";
-// 30 分ごとに作り直す（2026-10-18: 初回の表示を速くする。2026-12-11: 関数の CPU を減らすため 5 分から 30 分に延ばした・/players/new と同じ）
-export const revalidate = 1800;
+// 6 時間ごとに作り直す（新しい暫定のカードはデプロイで届くので、その時にも作り直される。2026-12-25: 関数の CPU の上限対策・/players/new と同じ）
+export const revalidate = 21600;
 
 /** クライアントへは生の CDN URL（imageUrlCandidate 等）を渡さず、解決済み imageSources だけ渡す。 */
 function toMiniCardData(p: WorldPlayerListItem): HomeMiniCardData {
@@ -69,10 +69,11 @@ export default async function HomePage() {
   const handling = classifyHomeFailure(settled.failure ? settled.failure.reason : undefined);
   if (handling === "throw") throw settled.failure!.reason;
   const temporaryError = handling === "temporary";
-  // 本番の 30 分ごとの作り直し（ISR）で照会が失敗したら（一時的・データなしのどちらも）投げる＝前の正しいページを出し続ける（2026-10-18/20）。
+  // 本番の作り直し（ISR）で照会が失敗したら（一時的・データなしのどちらも）投げる＝前の正しいページを出し続ける（2026-10-18/20）。
   // ビルドの時（前のページが無い）と開発（next dev）は従来どおり、得られた値だけで表示する（「一時的に読み込めなかった」の表示）。
   const isIsrRefresh = process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build";
   if (isIsrRefresh && handling !== "none") throw settled.failure!.reason;
+  if (handling !== "none") await retryPageSoon();
   // 従来は最初の失敗までに得た値だけを表示していた。照会順で失敗より前の結果だけを使う。
   if (settled.usable(0) && metaR.status === "fulfilled") {
     world = { totalCount: metaR.value.totalCount, source: metaR.value.source, syncFinishedAt: metaR.value.syncFinishedAt, latestCardUpdatedAt: metaR.value.latestCardUpdatedAt ?? null };
@@ -83,16 +84,17 @@ export default async function HomePage() {
   if (settled.usable(2) && recentR.status === "fulfilled") recent = mixByRecency(recentR.value.players, provisionalRows, base.pageSize).map(toMiniCardData);
   if (settled.usable(3) && managersR.status === "fulfilled") managerCount = managersR.value;
 
-  // 新しいカードの枚数。作り直しの時に取れなければ投げる（少ない枚数のページを 30 分出し続けない）
+  // 新しいカードの枚数。作り直しの時に取れなければ投げる（少ない枚数のページを出し続けない）
   let recentlyAdded: unknown[];
   try {
     recentlyAdded = await cachedListRecentlyAddedPlayers(NEW_CARD_DAYS, RECENT_LIMIT);
   } catch (err) {
     if (isIsrRefresh) throw err;
     recentlyAdded = [];
+    await retryPageSoon();
   }
   const provisionalCount = listProvisionalPlayers().length + recentlyAdded.length;
-  // 正式なデータの取り込みが止まっていれば知らせる（選手一覧・新しいカードと同じ規則・2026-11-01）。ISR の作り直し（30 分）ごとに計算する
+  // 正式なデータの取り込みが止まっていれば知らせる（選手一覧・新しいカードと同じ規則・2026-11-01）。ISR の作り直しごとに計算する
   const newestProvisionalAt = listProvisionalPlayers().map((p) => p.provisional?.firstSeenAt ?? null).filter((v): v is string => typeof v === "string").sort().at(-1) ?? null;
   const staleDays = officialStaleDays(world?.syncFinishedAt ?? null, newestProvisionalAt);
 

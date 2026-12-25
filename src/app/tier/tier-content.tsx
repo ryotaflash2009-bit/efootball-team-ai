@@ -1,4 +1,4 @@
-import { cachedGetFacets, cachedGetSourceMeta, cachedListPlayers } from "@/lib/reference-data/runtime/cached-queries";
+import { cachedGetFacets, cachedGetSourceMeta, cachedListPlayers, retryPageSoon } from "@/lib/reference-data/runtime/cached-queries";
 import { isRecentlyAdded } from "@/lib/new-cards/constants";
 import { WorldDataUnavailableError, WorldQueryError } from "@/lib/world/db";
 import { listProvisionalPlayers } from "@/lib/world/repository";
@@ -7,7 +7,8 @@ import { TierListView, TierListUnavailableView, type TierListEntryView } from "@
 
 /** ポジション別 Tier の中身（/tier/[position] で使う・2026-10-24 に /tier から分けた）。position は検査済みの値。 */
 /** ビルドの時（前のページが無い）は「読み込めない」の画面を作る。本番の作り直しの時は投げる＝前の正しいページを出し続ける。 */
-function unavailableOrThrow(err: unknown) {
+async function unavailableOrThrow(err: unknown) {
+  await retryPageSoon();
   if (err instanceof WorldDataUnavailableError) return <TierListUnavailableView />;
   if (err instanceof WorldQueryError && process.env.NEXT_PHASE === "phase-production-build") return <TierListUnavailableView />;
   throw err;
@@ -27,7 +28,10 @@ export async function TierContent({ position }: { position: string }) {
   let population: number;
   let syncFinishedAt: string | null = null;
   try {
-    const [first, meta] = await Promise.all([cachedListPlayers(base), cachedGetSourceMeta().catch(() => null)]);
+    const [first, meta] = await Promise.all([cachedListPlayers(base), cachedGetSourceMeta().catch(async () => {
+      await retryPageSoon();
+      return null;
+    })]);
     syncFinishedAt = meta?.syncFinishedAt ?? null;
     population = first.totalCount;
     // 上位 10%（C）まで要るページだけを追加で読む（最大 3 ページ・同じ並び）
