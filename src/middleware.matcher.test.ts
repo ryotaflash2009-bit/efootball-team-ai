@@ -13,7 +13,7 @@ const runs = (path: string, opts: { cookie?: string; host?: string } = {}) => {
   return match(url.pathname, { headers } as never, Object.fromEntries(url.searchParams));
 };
 
-const PUBLIC = ["/", "/players", "/players?q=messi", "/players/new", "/players/world/89138556575063", "/managers", "/managers/123", "/tier/CF", "/compare?ids=1,2", "/sitemap.xml", "/api/world/players?q=a", "/api/managers"];
+const PUBLIC = ["/", "/players", "/players?q=messi", "/players/new", "/players/world/89138556575063", "/managers", "/managers/123", "/compare?ids=1,2", "/sitemap.xml", "/api/world/players?q=a", "/api/managers"];
 
 describe("middleware の matcher", () => {
   it("検索に出す公開の画面と API は、Cookie が無ければ通さない", () => {
@@ -29,9 +29,14 @@ describe("middleware の matcher", () => {
     for (const p of PUBLIC) expect(runs(p, { host: "efootball-team-ai-abc.vercel.app" }), p).toBe(true);
   });
   it("転送・noindex・内部の 404 がある画面は今までどおり通す", () => {
-    for (const p of ["/tier", "/tier?position=cf", "/tier/cf", "/account", "/my-team", "/share/compare", "/squads/abc", "/release-readiness", "/account/rls-test", "/players/123", "/players/guide/draft", "/auth/callback"]) {
+    for (const p of ["/tier", "/tier?position=cf", "/tier/cf", "/tier/CF", "/account", "/my-team", "/share/compare", "/squads/abc", "/release-readiness", "/account/rls-test", "/players/123", "/players/guide/draft", "/auth/callback"]) {
       expect(runs(p), p).toBe(true);
     }
+  });
+  it("Vercel と同じく大文字と小文字を区別しない判定でも、小文字の /tier/xx の転送が通る", () => {
+    const matchers = getMiddlewareMatchers(config.matcher, {}) as { regexp: string }[];
+    expect(matchers.some((m) => new RegExp(m.regexp, "i").test("/tier/cf"))).toBe(true);
+    expect(new RegExp(matchers[2].regexp, "i").test("/tier/cf")).toBe(true);
   });
   it("画像と静的なファイルは、どの場合も通さない", () => {
     for (const p of ["/api/world/player-image/1", "/_next/static/a.js", "/icon.svg"]) {
