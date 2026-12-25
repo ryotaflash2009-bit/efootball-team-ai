@@ -94,8 +94,9 @@ export const config = {
       source: "/((?!_next/static|_next/image|favicon.ico|api/world/player-image/|api/player-image/|og-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|woff2?)$).*)",
       missing: [{ type: "host", value: "efootball-team-ai.vercel.app" }],
     },
-    // 3. それ以外: 検索に出す公開の画面（/・/players・/players/new・選手と監督・大文字の /tier/XX・/compare・サイトマップ）と API は
+    // 3. それ以外: 検索に出す公開の画面（/・/players・/players/new・選手と監督・/compare・サイトマップ）と API は
     //    転送も noindex も無いので通さない。API の noindex は next.config.mjs が付ける。ここに無い画面は従来どおり通す。
-    "/((?!$|players$|players/new$|players/world/[^/]+$|managers$|managers/[^/]+$|tier/[A-Z]+$|compare$|sitemap\\.xml$|api/|_next/static|_next/image|favicon.ico|og-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|woff2?)$).*)",
+    //    /tier/ は入れない（Vercel は大文字と小文字を区別せずに判定するので、/tier/cf → /tier/CF の転送まで止まる）。
+    "/((?!$|players$|players/new$|players/world/[^/]+$|managers$|managers/[^/]+$|compare$|sitemap\\.xml$|api/|_next/static|_next/image|favicon.ico|og-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|woff2?)$).*)",
   ],
 };
