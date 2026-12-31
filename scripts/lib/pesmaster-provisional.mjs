@@ -88,18 +88,50 @@ export function extractPesMasterPlayer(html) {
   return null;
 }
 
-/** 注目カードのページから、カードの ID（14〜20 桁）を出てきた順に取り出す。 */
-/**
- * 注目カードのページにある「前の週」の日付（?date=YYYY-MM-DD・2026-10-24）。ページには今週の日付へのリンクも含まれるため、
- * 2 番目に新しい日付を返す（日付が 1 つしか無ければ null）。
- * EPIC など一部のカードは前の週の注目カードに先に載り、World には次の週に入るため、前の週のページも読む。
- */
-export function parsePreviousFeaturedDate(html) {
-  if (typeof html !== "string") return null;
-  const dates = [...new Set([...html.matchAll(/\/player\/featured\/\?date=(\d{4}-\d{2}-\d{2})/g)].map((m) => m[1]))].sort();
-  return dates.length >= 2 ? (dates.at(-2) ?? null) : null;
+/** ページにある注目カードの週の日付（古い順・重複なし）。 */
+export function parseFeaturedDates(html) {
+  if (typeof html !== "string") return [];
+  return [...new Set([...html.matchAll(/\/player\/featured\/\?date=(\d{4}-\d{2}-\d{2})/g)].map((m) => m[1]))].sort();
 }
 
+/**
+ * 注目カードの週を、今週から前へたどって読む（2026-12-31）。今週と前の週は必ず読み、その前は lastWeek（全部読み終えた最新の週）より新しい間だけ読む。
+ * 本番の停止や Actions の停止で同期が何週か止まっても、その間の週のカードを取りこぼさないため
+ * （2026-11-12・11-19・12-03 の週のカードが、2 週分しか読まなかったため抜けていた）。
+ * @param {{ load: (date: string | null) => Promise<string>; lastWeek?: string | null; maxWeeks?: number }} p
+ * @returns 新しい週から順。complete は、たどるべき週をすべて読めたか。
+ */
+export async function readFeaturedWeeks({ load, lastWeek = null, maxWeeks = 16 }) {
+  const first = await load(null);
+  const weeks = [{ date: parseFeaturedDates(first).at(-1) ?? null, ids: parseFeaturedIds(first) }];
+  let html = first;
+  let complete = true;
+  for (;;) {
+    const cur = weeks.at(-1).date;
+    const older = cur ? (parseFeaturedDates(html).filter((d) => d < cur).at(-1) ?? null) : null;
+    if (!older) break;
+    if (weeks.length >= 2 && !(lastWeek && older > lastWeek)) break;
+    if (weeks.length >= maxWeeks) {
+      complete = false;
+      break;
+    }
+    try {
+      html = await load(older);
+    } catch {
+      complete = false;
+      break;
+    }
+    const ids = parseFeaturedIds(html);
+    if (ids.length === 0) {
+      complete = false;
+      break;
+    }
+    weeks.push({ date: older, ids });
+  }
+  return { weeks, complete };
+}
+
+/** 注目カードのページから、カードの ID（10〜20 桁）を出てきた順に取り出す。 */
 export function parseFeaturedIds(html) {
   if (typeof html !== "string") return [];
   const ids = [];
@@ -213,15 +245,16 @@ export function mapPesMasterPlayer(pm, ctx) {
  * - World に載った ID は外す（正式なデータに置き換わる）。
  * - 新しく取れたものは入れる・取り直したものは置き換える（first_seen_at は保つ）。
  * - 並びは ID の順（差分を小さく・決定的に）。
- * @param {{ previous: any[]; fetched: any[]; worldIds: Set<string>; now: string }} p
+ * @param {{ previous: any[]; fetched: any[]; worldIds: Set<string>; now: string; firstSeenById?: Map<string, string> }} p
+ *   firstSeenById: 後から取り込んだ過去の週のカードの日付（「今日の新しいカード」と出さないため）
  */
-export function nextProvisionalCards({ previous, fetched, worldIds, now }) {
+export function nextProvisionalCards({ previous, fetched, worldIds, now, firstSeenById = new Map() }) {
   const byId = new Map();
   for (const r of previous ?? []) if (r && !worldIds.has(r.world_card_id)) byId.set(r.world_card_id, r);
   for (const r of fetched ?? []) {
     if (!r || worldIds.has(r.world_card_id)) continue;
     const prev = byId.get(r.world_card_id);
-    byId.set(r.world_card_id, { ...r, first_seen_at: prev?.first_seen_at ?? now });
+    byId.set(r.world_card_id, { ...r, first_seen_at: prev?.first_seen_at ?? firstSeenById.get(r.world_card_id) ?? now });
   }
   return [...byId.values()].sort((a, b) => a.world_card_id.localeCompare(b.world_card_id));
 }
@@ -232,20 +265,54 @@ export function idsToFetch({ featuredIds, previous, worldIds, now, maxPerRun = 8
   // 最後に読んだ時刻: JSON の fetched_at と、commit しなかった回の記録（Actions cache の checkedAt）の新しい方（2026-12-13）。
   const lastChecked = (prev) => Math.max(Date.parse(prev.fetched_at) || 0, Date.parse(checkedAt[prev.world_card_id] ?? "") || 0);
   const n = Date.parse(now);
-  const out = [];
+  const fresh = [];
+  const stale = [];
   const candidates = [...new Set([...(featuredIds ?? []), ...(previous ?? []).map((r) => r.world_card_id)])];
   for (const id of candidates) {
     if (worldIds.has(id)) continue;
     const prev = prevById.get(id);
-    if (!prev) out.push(id);
-    else if (prev.maximum_level == null && n - lastChecked(prev) >= 24 * 60 * 60 * 1000) out.push(id);
+    if (!prev) fresh.push(id);
+    else if (prev.maximum_level == null && n - lastChecked(prev) >= 24 * 60 * 60 * 1000) stale.push(id);
   }
-  return out.slice(0, maxPerRun);
+  // 初めてのカードを先に（1 回の上限で新しいカードが後回しにならないように・2026-12-31）
+  return [...fresh, ...stale].slice(0, maxPerRun);
 }
 
 /** 人物のキー（アプリの personKeyOf と同じ: World のカード ID の下位 20 ビット）。 */
 export function personKey(id) {
   return /^\d{1,20}$/.test(String(id)) ? (BigInt(id) & 0xfffffn).toString() : null;
+}
+
+/**
+ * すでに持っている暫定のカードから引ける値（同じ人物の日本語名・国籍・地域、同じチームのリーグ、同じ国籍の地域）。
+ * 本番のサイトが止まっていて World のカードを引けないとき、取り直しで値を失わないため・新しいカードを補うために使う（2026-12-31）。
+ */
+export function knownFromProvisional(rows) {
+  const person = new Map();
+  const self = new Map();
+  const leagueByTeam = new Map();
+  const regionByNat = new Map();
+  for (const r of rows ?? []) {
+    self.set(r.world_card_id, r);
+    const k = personKey(r.world_card_id);
+    if (k && r.name_ja && !person.has(k)) person.set(k, r);
+    if (r.team && r.league && !leagueByTeam.has(r.team)) leagueByTeam.set(r.team, r.league);
+    if (r.nationality && r.region && !regionByNat.has(r.nationality)) regionByNat.set(r.nationality, r.region);
+  }
+  return {
+    /** @param {string} id @param {string | null} team @param {string | null} nat */
+    lookup(id, team, nat) {
+      const own = self.get(id);
+      const same = person.get(personKey(id));
+      const nationality = own?.nationality ?? same?.nationality ?? null;
+      return {
+        nameJa: own?.name_ja ?? same?.name_ja ?? null,
+        nationality,
+        region: own?.region ?? same?.region ?? regionByNat.get(nationality ?? nat) ?? null,
+        league: (own && own.team === team ? own.league : null) ?? leagueByTeam.get(team) ?? null,
+      };
+    },
+  };
 }
 
 /** PES Master と World の表記の違い（確認済み）。同期のたびに学んだ対応を足す。 */

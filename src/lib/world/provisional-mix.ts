@@ -44,6 +44,18 @@ export function mixByRecency(world: readonly WorldPlayerListItem[], provisional:
     .map((x) => x.p);
 }
 
+/** 選手一覧の 1 ページに出す暫定のカードの枚数。 */
+export const PROVISIONAL_PER_PAGE = 12;
+
+/**
+ * 選手一覧の、そのページに出す暫定のカード（2026-12-31: 1 ページ目の 12 枚だけだと残りに一覧から届かないため）。
+ * ページごとに 12 枚ずつ進み、World の最後のページには残りをすべて出す。
+ */
+export function provisionalPageSlice<T>(matches: readonly T[], page: number, totalPages: number): T[] {
+  const start = (Math.max(1, page) - 1) * PROVISIONAL_PER_PAGE;
+  return page >= totalPages ? matches.slice(start) : matches.slice(start, start + PROVISIONAL_PER_PAGE);
+}
+
 /**
  * 選手一覧の絞り込み（検索語以外）に合う暫定のカード。OVR の範囲は最大 OVR で見る（暫定は最大 OVR が無いことがあるため、
  * 下限は基本の OVR が下限以上なら合う＝最大はそれ以上・上限は最大 OVR が分からなければ合わないとする）。並びは一覧の並びに合わせる。

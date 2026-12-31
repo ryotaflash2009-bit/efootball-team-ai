@@ -38,8 +38,8 @@ export async function generateMetadata({ params }: { params: Promise<{ worldCard
       title: `${name}${pos}の能力値・育成計算 | TeamAIXI`,
       description: `イーフト（eFootball™）の${name}${pos}の能力値・スキル・育成ポイントの配分を確認し、チーム診断にも使えます。`,
     });
-    // 暫定のカード（正式なデータの前）は検索に出さない（2026-10-15）
-    return p.provisional ? { ...meta, robots: { index: false, follow: true } } : meta;
+    // 新しいカードは PES Master の値が主（2026-12-31 本人の決定）なので、暫定のカードも検索に出す
+    return meta;
   } catch {
     await retryPageSoon();
     return {};

@@ -2,10 +2,11 @@
  * 暫定のカードの同期（2026-10-15）。PES Master の注目カードのうち、TeamAIXI（eFootball World）にまだ無いカードを
  * src/lib/reference-data/provisional/data/provisional-cards.json に入れる。World に載ったカードは外す。
  *
- *   node scripts/provisional-cards-sync.mjs [--dry-run] [--site https://efootball-team-ai.vercel.app]
+ *   node scripts/provisional-cards-sync.mjs [--dry-run] [--site https://efootball-team-ai.vercel.app] [--since YYYY-MM-DD]
  *
  * - 外部: PES Master の注目カードのページ 1 回 + 取り直しが要るカードのページ（1 枚ごとに 2 秒あける・1 回 80 枚まで）。
  * - 既にあるかの確認・リーグと地域の引き当ては TeamAIXI の公開 API（読み取りだけ）。Secret・Production の DB には触れない。
+ * - TeamAIXI のサイトが止まっていても（例: Vercel の上限で 402）続ける。前に World にあると確かめた ID（JSON の inWorld）と、持っている暫定のカードの値で補う。
  * - 書くのは上の JSON だけ。変更が無ければ書かない。
  */
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from "node:fs";
@@ -15,7 +16,8 @@ import {
   PROVISIONAL_SCHEMA,
   PROVISIONAL_SOURCE,
   parseFeaturedIds,
-  parsePreviousFeaturedDate,
+  readFeaturedWeeks,
+  knownFromProvisional,
   extractPesMasterPlayer,
   mapPesMasterPlayer,
   nextProvisionalCards,
@@ -32,6 +34,8 @@ const dryRun = argv.includes("--dry-run");
 /** 読んだ時刻の記録（commit しない・Actions cache に置く）。無ければ JSON の fetched_at だけで決める。 */
 const stateFile = argv.includes("--state") ? argv[argv.indexOf("--state") + 1] : null;
 const site = argv.includes("--site") ? argv[argv.indexOf("--site") + 1] : "https://efootball-team-ai.vercel.app";
+/** この日付より新しい週をすべて読み直す（取りこぼしの取り込みに使う・例: --since 2026-10-15）。 */
+const since = argv.includes("--since") ? argv[argv.indexOf("--since") + 1] : null;
 const now = new Date().toISOString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -61,38 +65,47 @@ async function getJson(url) {
 const previousFile = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : { cards: [] };
 const previous = Array.isArray(previousFile.cards) ? previousFile.cards : [];
 
-// 1. 注目カード（今週と前の週・2026-10-24: EPIC などは前の週に先に載るため、前の週のページも読む）
-const featuredHtml = await getText(PESMASTER_FEATURED_URL);
-const currentIds = parseFeaturedIds(featuredHtml);
-const previousDate = parsePreviousFeaturedDate(featuredHtml);
-let previousWeekIds = [];
-if (previousDate) {
-  await sleep(2000);
-  try {
-    previousWeekIds = parseFeaturedIds(await getText(`${PESMASTER_FEATURED_URL}?date=${previousDate}`));
-  } catch {
-    previousWeekIds = [];
-  }
-}
-const featuredIds = [...new Set([...currentIds, ...previousWeekIds])];
-if (currentIds.length === 0) {
+// 1. 注目カード（今週と前の週・2026-10-24。さらに前は、まだ読み終えていない週だけ・2026-12-31）
+let pages = 0;
+const { weeks, complete: weeksComplete } = await readFeaturedWeeks({
+  lastWeek: since ?? (typeof previousFile.lastWeek === "string" ? previousFile.lastWeek : null),
+  load: async (date) => {
+    if (pages++ > 0) await sleep(2000);
+    return getText(date ? `${PESMASTER_FEATURED_URL}?date=${date}` : PESMASTER_FEATURED_URL);
+  },
+});
+const featuredIds = [...new Set(weeks.flatMap((w) => w.ids))];
+if (weeks[0].ids.length === 0) {
   console.log(JSON.stringify({ status: "stopped", reason: "featured_page_unparsable" }));
   process.exit(1);
 }
+// 前の週より古い週から取り込むカードは、その週の日付を「見つけた日」にする
+const firstSeenById = new Map();
+for (const w of weeks.slice(2)) for (const id of w.ids) firstSeenById.set(id, `${w.date}T00:00:00.000Z`);
+for (const w of weeks.slice(0, 2)) for (const id of w.ids) firstSeenById.delete(id);
 
-// 2. TeamAIXI に既にある ID（World）
+// 2. TeamAIXI に既にある ID（World）。本番のサイトが止まっていても続ける（2026-12-31）: World にあると前に確かめた ID だけを除く。
 const candidates = [...new Set([...featuredIds, ...previous.map((r) => r.world_card_id)])];
+const knownInWorld = Array.isArray(previousFile.inWorld) ? previousFile.inWorld.map(String) : [];
 const worldIds = new Set();
 const officialById = new Map();
-for (let i = 0; i < candidates.length; i += 100) {
-  const j = await getJson(`${site}/api/world/players/by-ids?ids=${candidates.slice(i, i + 100).join(",")}`);
-  // by-ids は暫定のカードも返すため、World の行（provisional でない）だけを数える
-  for (const p of j.players ?? []) {
-    if (p.provisional) continue;
-    worldIds.add(p.worldCardId);
-    officialById.set(p.worldCardId, p);
+let siteError = null;
+try {
+  for (let i = 0; i < candidates.length; i += 100) {
+    const j = await getJson(`${site}/api/world/players/by-ids?ids=${candidates.slice(i, i + 100).join(",")}`);
+    // by-ids は暫定のカードも返すため、World の行（provisional でない）だけを数える
+    for (const p of j.players ?? []) {
+      if (p.provisional) continue;
+      worldIds.add(p.worldCardId);
+      officialById.set(p.worldCardId, p);
+    }
   }
+} catch (e) {
+  siteError = e?.message ?? "error";
 }
+const siteOk = siteError == null;
+for (const id of knownInWorld) worldIds.add(id);
+const known = knownFromProvisional(previous);
 
 // 2b. 正式なデータに置き換わったカードから、表記の対応（国籍・リーグ）を学ぶ
 const aliases = learnAliases({
@@ -102,7 +115,7 @@ const aliases = learnAliases({
 
 /** 同じ人物の別のカード（World）: 日本語名・国籍・地域は人物ごとに同じ（人物のキー＝カード ID の下位 20 ビット・食い違い 0 件）。 */
 async function samePersonCard(id, nameEn) {
-  if (!nameEn) return null;
+  if (!nameEn || !siteOk) return null;
   try {
     const j = await getJson(`${site}/api/world/players?pageSize=100&q=${encodeURIComponent(nameEn)}`);
     return (j.players ?? []).find((p) => !p.provisional && p.worldCardId !== id && personKey(p.worldCardId) === personKey(id)) ?? null;
@@ -126,7 +139,7 @@ const leagueByTeam = new Map();
 const regionByNat = new Map();
 const leagueByName = new Map();
 async function lookup(map, key, param, field) {
-  if (!key) return null;
+  if (!key || !siteOk) return null;
   if (map.has(key)) return map.get(key);
   let v = null;
   try {
@@ -148,14 +161,15 @@ for (const id of toFetch) {
     const pmNat = typeof pm?.nat_name === "string" ? pm.nat_name : null;
     const pmLeague = typeof pm?.league_name === "string" ? pm.league_name : null;
     const same = await samePersonCard(id, typeof pm?.name === "string" ? pm.name : null);
-    const nat = same?.nationality ?? (pmNat ? (aliases.nationality[pmNat] ?? pmNat) : null);
-    const league = (await lookup(leagueByTeam, team, "team", "league")) ?? (pmLeague ? (aliases.league[pmLeague] ?? (await lookup(leagueByName, pmLeague, "league", "league"))) : null);
+    const have = known.lookup(id, team, pmNat ? (aliases.nationality[pmNat] ?? pmNat) : null);
+    const nat = same?.nationality ?? have.nationality ?? (pmNat ? (aliases.nationality[pmNat] ?? pmNat) : null);
+    const league = (await lookup(leagueByTeam, team, "team", "league")) ?? have.league ?? (pmLeague ? (aliases.league[pmLeague] ?? (await lookup(leagueByName, pmLeague, "league", "league"))) : null);
     const r = mapPesMasterPlayer(pm, {
       fetchedAt: now,
       league,
-      region: same?.region ?? (await lookup(regionByNat, nat, "nationality", "region")),
+      region: same?.region ?? (await lookup(regionByNat, nat, "nationality", "region")) ?? have.region,
       nationality: nat,
-      nameJa: same?.nameJa ?? null,
+      nameJa: same?.nameJa ?? have.nameJa,
     });
     if (r.ok) fetched.push(r.row);
     else rejected.push({ id, reason: r.reason });
@@ -166,14 +180,21 @@ for (const id of toFetch) {
 }
 
 // 4. 次の一覧
-const cards = nextProvisionalCards({ previous, fetched, worldIds, now });
+const cards = nextProvisionalCards({ previous, fetched, worldIds, now, firstSeenById });
+// 読み終えた最新の週: 途中の週も含めてすべてのカードが入った（World か暫定）ときだけ進める
+const have = new Set([...worldIds, ...cards.map((r) => r.world_card_id), ...rejected.filter((r) => !/^http_|error|timeout|fetch/i.test(r.reason)).map((r) => r.id)]);
+const pending = featuredIds.filter((id) => !have.has(id)).length;
+const lastWeek = weeksComplete && pending === 0 ? (weeks[0].date ?? previousFile.lastWeek ?? null) : (since ?? previousFile.lastWeek ?? null);
+const inWorld = [...worldIds].sort();
 // 中身が変わったときだけ書く（時刻だけの違いでは書かない＝本番のデプロイを起こさない・2026-12-13）。
 const changed = provisionalContentChanged({ previousCards: previous, nextCards: cards, previousAliases: previousFile.aliases, nextAliases: aliases });
 const summary = {
   status: "ok",
   featured: featuredIds.length,
-  featuredPreviousWeek: previousWeekIds.length,
-  previousDate,
+  weeks: weeks.map((w) => w.date),
+  lastWeek,
+  pending,
+  site: siteOk ? "ok" : siteError,
   alreadyInWorld: featuredIds.filter((id) => worldIds.has(id)).length,
   fetched: fetched.length,
   rejected,
@@ -194,6 +215,6 @@ if (!dryRun && stateFile) {
   writeFileSync(stateFile, JSON.stringify({ checkedAt: next }) + "\n");
 }
 if (!dryRun && changed) {
-  writeFileSync(FILE, JSON.stringify({ schema: PROVISIONAL_SCHEMA, source: PROVISIONAL_SOURCE, updatedAt: now, aliases, cards }, null, 1) + "\n");
+  writeFileSync(FILE, JSON.stringify({ schema: PROVISIONAL_SCHEMA, source: PROVISIONAL_SOURCE, updatedAt: now, lastWeek, inWorld, aliases, cards }, null, 1) + "\n");
   console.log(`wrote ${FILE}`);
 }

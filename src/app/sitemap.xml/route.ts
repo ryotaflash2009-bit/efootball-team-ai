@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { sitemapResponseFor } from "@/lib/seo/sitemap";
-import { listAllWorldCardIds } from "@/lib/world/repository";
+import { listAllWorldCardIds, listProvisionalPlayers } from "@/lib/world/repository";
+import { provisionalDataVersion } from "@/lib/reference-data/provisional/provisional-cards";
 import { listAllManagerIds } from "@/lib/managers/repository";
 
 /**
@@ -10,8 +11,8 @@ import { listAllManagerIds } from "@/lib/managers/repository";
 export const revalidate = 86400;
 
 const loadIds = unstable_cache(
-  async () => ({ worldCardIds: await listAllWorldCardIds(), managerIds: await listAllManagerIds() }),
-  ["seo:sitemap-ids:v1"],
+  async () => ({ worldCardIds: [...(await listAllWorldCardIds()), ...listProvisionalPlayers().map((p) => p.worldCardId)], managerIds: await listAllManagerIds() }),
+  ["seo:sitemap-ids:v2", provisionalDataVersion()],
   { revalidate: 86400 },
 );
 

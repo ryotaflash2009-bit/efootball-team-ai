@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mixByOvr, mixByRecency, filterProvisionalForList } from "./provisional-mix";
+import { mixByOvr, mixByRecency, filterProvisionalForList, provisionalPageSlice } from "./provisional-mix";
 import type { WorldPlayerListItem } from "./types";
 
 function card(over: Partial<WorldPlayerListItem>): WorldPlayerListItem {
@@ -54,5 +54,17 @@ describe("filterProvisionalForList", () => {
   it("ブースターの有無", () => {
     expect(filterProvisionalForList(rows, { ...BASE, hasBooster: true }).map((x) => x.worldCardId)).toEqual(["b"]);
     expect(filterProvisionalForList(rows, { ...BASE, hasBooster: false }).map((x) => x.worldCardId).sort()).toEqual(["a", "c"]);
+  });
+});
+
+describe("一覧のページごとの暫定のカード（2026-12-31）", () => {
+  const all = Array.from({ length: 30 }, (_, i) => i);
+  it("12 枚ずつ進み、最後のページに残りをすべて出す。どのカードも 1 回だけ出る", () => {
+    for (const total of [1, 2, 3, 10]) {
+      const shown = Array.from({ length: total }, (_, i) => provisionalPageSlice(all, i + 1, total)).flat();
+      expect(shown).toEqual(all);
+    }
+    expect(provisionalPageSlice(all, 1, 10)).toHaveLength(12);
+    expect(provisionalPageSlice(all, 4, 10)).toEqual([]);
   });
 });

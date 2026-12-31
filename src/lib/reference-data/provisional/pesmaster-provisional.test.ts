@@ -3,7 +3,8 @@ import fixture from "./__fixtures__/pesmaster-calibration.json";
 import {
   extractPesMasterPlayer,
   parseFeaturedIds,
-  parsePreviousFeaturedDate,
+  readFeaturedWeeks,
+  knownFromProvisional,
   mapPesMasterPlayer,
   nextProvisionalCards,
   idsToFetch,
@@ -137,14 +138,6 @@ describe("アプリが読む暫定のカードの JSON", () => {
     const rows = listProvisionalRows();
     for (const r of rows) expect(getProvisionalRow(String(r.world_card_id))).toBe(r);
   });
-
-  it("前の週の注目カードの日付（2 番目に新しい ?date=・2026-10-24）", () => {
-    const html = '<a href="/efootball-2022/player/featured/">x</a><a href="/efootball-2022/player/featured/?date=2026-10-08">a</a><a href="/efootball-2022/player/featured/?date=2026-10-15">b</a>';
-    // ページには今週（いちばん新しい日付）へのリンクもあるため、2 番目に新しい日付が前の週
-    expect(parsePreviousFeaturedDate(html)).toBe("2026-10-08");
-    expect(parsePreviousFeaturedDate('<a href="/efootball-2022/player/featured/?date=2026-10-22">x</a>')).toBeNull();
-    expect(parsePreviousFeaturedDate("<p>none</p>")).toBeNull();
-  });
 });
 
 describe("時刻だけの違いでは commit しない（2026-12-13）", () => {
@@ -165,5 +158,62 @@ describe("時刻だけの違いでは commit しない（2026-12-13）", () => {
     expect(idsToFetch({ featuredIds: [], previous: prev, worldIds: new Set(), now })).toEqual(["1"]);
     expect(idsToFetch({ featuredIds: [], previous: prev, worldIds: new Set(), now, checkedAt: { "1": "2026-12-13T06:00:00Z" } })).toEqual([]);
     expect(idsToFetch({ featuredIds: [], previous: prev, worldIds: new Set(), now, checkedAt: { "1": "2026-12-12T06:00:00Z" } })).toEqual(["1"]);
+  });
+});
+
+describe("本番のサイトが止まっていても・何週か止まっても取りこぼさない（2026-12-31）", () => {
+  const WEEKS = ["2026-11-12", "2026-11-19", "2026-11-26", "2026-12-03", "2026-12-10", "2026-12-17"];
+  const idOf = (d: string) => `1058${d.replace(/-/g, "")}00`;
+  const page = (d: string) => {
+    const i = WEEKS.indexOf(d);
+    const links = WEEKS.slice(Math.max(0, i - 1), i + 2).map((x) => `<a href="/efootball-2022/player/featured/?date=${x}">w</a>`);
+    return `${links.join("")}<a href="/x/efootball-2022/player/${idOf(d)}/">c</a>`;
+  };
+  const reader = (fail?: string) => {
+    const asked: (string | null)[] = [];
+    return {
+      asked,
+      load: async (d: string | null) => {
+        asked.push(d);
+        if (fail && d === fail) throw new Error("http_500");
+        return page(d ?? "2026-12-17");
+      },
+    };
+  };
+
+  it("読み終えた週まで前へたどる。読み終えていれば今週と前の週だけ", async () => {
+    const a = reader();
+    const r = await readFeaturedWeeks({ load: a.load, lastWeek: "2026-11-19" });
+    expect(r.weeks.map((w: { date: string | null }) => w.date)).toEqual(["2026-12-17", "2026-12-10", "2026-12-03", "2026-11-26"]);
+    expect(r.complete).toBe(true);
+    for (const last of ["2026-12-17", "2026-12-10", null]) {
+      const b = reader();
+      expect((await readFeaturedWeeks({ load: b.load, lastWeek: last })).weeks).toHaveLength(2);
+      expect(b.asked).toEqual([null, "2026-12-10"]);
+    }
+  });
+
+  it("途中の週が読めない・上限に達したら complete にしない（次の回にまた読む）", async () => {
+    const r = await readFeaturedWeeks({ load: reader("2026-12-03").load, lastWeek: "2026-11-12" });
+    expect(r.complete).toBe(false);
+    expect(r.weeks).toHaveLength(2);
+    expect((await readFeaturedWeeks({ load: reader().load, lastWeek: "2026-11-12", maxWeeks: 3 })).complete).toBe(false);
+  });
+
+  it("持っている暫定のカードから、同じ人物・同じチーム・同じ国籍の値を引く", () => {
+    const base = 5n << 20n;
+    const known = knownFromProvisional([
+      { world_card_id: String((1n << 40n) + 7n), name_ja: "選手", nationality: "Japan", region: "Asia", team: "T", league: "L" },
+    ]);
+    expect(known.lookup(String((1n << 41n) + base + 7n), "T", null)).toEqual({ nameJa: "選手", nationality: "Japan", region: "Asia", league: "L" });
+    expect(known.lookup(String((1n << 41n) + 8n), "U", "Japan")).toEqual({ nameJa: null, nationality: null, region: "Asia", league: null });
+  });
+
+  it("過去の週から取り込んだカードは、その週の日付を見つけた日にする・初めてのカードを先に読む", () => {
+    const row = (id: string) => ({ world_card_id: id, name_en: id, fetched_at: NOW });
+    const next = nextProvisionalCards({ previous: [], fetched: [row("100"), row("200")], worldIds: new Set(), now: NOW, firstSeenById: new Map([["100", "2026-11-12T00:00:00.000Z"]]) });
+    expect(next.map((r: { first_seen_at: string }) => r.first_seen_at)).toEqual(["2026-11-12T00:00:00.000Z", NOW]);
+    const previous = [{ world_card_id: "1", maximum_level: null, fetched_at: "2026-01-01T00:00:00Z" }];
+    expect(idsToFetch({ featuredIds: ["1", "9"], previous, worldIds: new Set(), now: NOW, maxPerRun: 1 })).toEqual(["9"]);
   });
 });
