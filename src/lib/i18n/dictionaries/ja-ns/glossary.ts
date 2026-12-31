@@ -27,7 +27,7 @@ const glossary: Dictionary["glossary"] = {
   linkUpTerm: "Link-Up Play",
   linkUpBody: "監督ごとの連係の仕組みです。TeamAIXI は先発が発動条件に合うかの照合だけを行い、ゲーム内の効果は未確認のため能力値には反映しません。",
   provisionalTerm: "暫定のカード",
-  provisionalBody: "主の取得元にまだ載っていない新しいカードを、ほかの公開情報から作った仮のデータです。正式なデータが届くと自動で置き換わります。最大のレベルが分からないときは推測しません。",
+  provisionalBody: "新しいカードを、PES Master の値で表示しているものです。eFootball World のデータを取り込めたときは、そちらに置き換わります。最大のレベルが分からないときは推測しません。",
   samePlayerTerm: "同じ選手の別のカード",
   samePlayerBody: "同じ選手でも、時期や種類ごとに別のカードがあります。同じスカッドには 1 枚しか入れられないため、AI ベスト11 やスカッドの提案は同じ選手を 2 枚選びません。",
   tierTerm: "Tier（TeamAIXI の区分）",
